@@ -1,0 +1,157 @@
+# Data model
+
+Payup is **receipt-centric, not a ledger**. It never stores a running balance between two users. A bill produces a computed share per participant, and payments are recorded as immutable proof. If you find yourself adding a `balance` column, stop and reconsider.
+
+## ERD
+
+```mermaid
+erDiagram
+    USER ||--o{ PAYMENT_METHOD : "can receive money via"
+    USER ||--o{ BILL : organizes
+    USER ||--o{ PARTICIPANT : "may be linked to"
+
+    BILL ||--o{ LINE_ITEM : contains
+    BILL ||--o{ ADJUSTMENT : has
+    BILL ||--o{ PARTICIPANT : includes
+    BILL ||--o{ SPLIT : "computes into"
+
+    LINE_ITEM ||--o{ LINE_ITEM_ASSIGNMENT : "is claimed via"
+    PARTICIPANT ||--o{ LINE_ITEM_ASSIGNMENT : claims
+    PARTICIPANT ||--|| SPLIT : "owes"
+    ADJUSTMENT ||--o{ PARTICIPANT : "may target"
+
+    SPLIT ||--o{ RECEIPT : "is settled by"
+    PAYMENT_METHOD ||--o{ RECEIPT : "was paid via"
+
+    USER {
+        id id PK
+        string name
+        string email UK
+        string password
+        timestamp email_verified_at
+    }
+
+    PAYMENT_METHOD {
+        id id PK
+        id user_id FK
+        string provider "venmo, paypal, cashapp, zelle"
+        string handle "public handle or link, never a credential"
+        string label
+        int position
+        bool is_default
+    }
+
+    BILL {
+        id id PK
+        id organizer_user_id FK
+        string merchant_name "free text for now"
+        date occurred_on
+        string currency
+        int subtotal_cents
+        string split_mode "equal, itemized, mixed"
+        string receipt_image_path "nullable"
+        timestamp finalized_at "nullable"
+    }
+
+    LINE_ITEM {
+        id id PK
+        id bill_id FK
+        string name
+        int quantity
+        int unit_price_cents
+        string source "ocr, manual"
+    }
+
+    ADJUSTMENT {
+        id id PK
+        id bill_id FK
+        string type "tax, tip, discount, service_charge"
+        int amount_cents "negative for discounts"
+        string allocation_strategy "proportional, equal, assigned"
+    }
+
+    PARTICIPANT {
+        id id PK
+        id bill_id FK
+        id user_id FK "nullable for guests"
+        string display_name "used when user_id is null"
+    }
+
+    LINE_ITEM_ASSIGNMENT {
+        id id PK
+        id line_item_id FK
+        id participant_id FK
+        int shares "for splitting one item across people"
+    }
+
+    SPLIT {
+        id id PK
+        id bill_id FK
+        id participant_id FK
+        int items_subtotal_cents
+        int adjustments_cents
+        int total_owed_cents
+        timestamp computed_at
+    }
+
+    RECEIPT {
+        id id PK
+        id split_id FK
+        id payer_participant_id FK
+        id payee_user_id FK
+        id payment_method_id FK "how they paid"
+        int amount_cents
+        string confirmation_reference "nullable"
+        timestamp paid_at
+    }
+```
+
+## Entities
+
+### User
+An account holder. Organizes bills, owns payment methods, and can be linked to participants across bills.
+
+### PaymentMethod
+A user's info for **receiving** money — provider plus a public handle or link, a display label, ordering, and a default flag. A user can have many.
+
+This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only participants of a bill may see the payee's methods.
+
+### Bill
+A split event. Holds the receipt image (if scanned), merchant name (free text for now), date, currency, subtotal, the organizer, and the split mode.
+
+### LineItem
+One item on a bill — name, quantity, unit price. Created by OCR or entered manually. `source` records which, for debugging OCR quality, **not** to restrict editing: every item is freely editable regardless of source. There is no per-item confidence score in the MVP.
+
+### Adjustment
+Tax, tip, discount, or service charge on a bill, with an allocation strategy:
+
+- `proportional` — allocated in proportion to each participant's item subtotal (the usual case for tax and tip)
+- `equal` — divided evenly across all participants
+- `assigned` — applied only to specific participants
+
+Discounts are stored as negative `amount_cents` so allocation logic never needs to branch on sign.
+
+### Participant
+A person included in a bill's split. Either references a `User` or is a guest placeholder with a name only. Guests are first-class — a bill must work when nobody else has an account.
+
+### LineItemAssignment
+Links a line item to a participant, so a shared appetizer can be split across a subset of the group. `shares` allows uneven splits of one item (one person takes 2 shares of 3).
+
+### Split
+A participant's computed total for a bill: their assigned items plus their share of adjustments. **Derived and point-in-time**, not a mutable balance — it is recomputed when the bill changes and frozen once the bill is finalized.
+
+### Receipt
+Proof a split was actually paid: payer, payee, amount, which payment method was used, timestamp, and an optional confirmation reference.
+
+**Immutable once recorded.** A correction is a new receipt, never an edit. A split may have multiple receipts (partial payments, or a correcting entry).
+
+### Merchant (future)
+A business account, structurally similar to `User`, with its own payment methods and a single shareable public link/QR exposing all of them at once. Not in the MVP, but the schema should not have to be rewritten to add it. See [issue #17](https://github.com/ShaneRich5/payup/issues/17).
+
+## Open questions
+
+- Can a guest participant later "claim" themselves and link to a real account? What happens to the receipts recorded against them?
+- Are payment methods purely self-reported, or does Payup verify any of them against the provider?
+- Should adjustment allocation stay a fixed set of three strategies, or become fully custom per adjustment?
+
+Tracked in [`decisions.md`](decisions.md).
