@@ -24,6 +24,13 @@ class CreateBill
 
             $bill->lineItems()->createMany($this->lineItemAttributes($data['line_items']));
 
+            // The organizer was almost certainly at the table. They can be removed
+            // if they only picked up the cheque.
+            $bill->participants()->create([
+                'user_id' => $organizer->id,
+                'display_name' => $organizer->name,
+            ]);
+
             return $bill;
         });
     }

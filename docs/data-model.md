@@ -72,8 +72,8 @@ erDiagram
     PARTICIPANT {
         id id PK
         id bill_id FK
-        id user_id FK "nullable for guests"
-        string display_name "used when user_id is null"
+        id user_id FK "nullable, set when they have an account"
+        string display_name "always set"
     }
 
     LINE_ITEM_ASSIGNMENT {
@@ -143,7 +143,15 @@ Discounts are stored as negative `amount_cents` so allocation logic never needs 
 
 ### Participant
 
-A person included in a bill's split. Either references a `User` or is a guest placeholder with a name only. Guests are first-class — a bill must work when nobody else has an account.
+A person included in a bill's split. Guests are first-class — a bill must work when nobody else has an account.
+
+`display_name` is **always** set, even when `user_id` points at an account. Reading a name never needs a join, and deleting an account (`user_id` becomes null) leaves the bill's history readable instead of anonymous.
+
+A name must be unique within a bill, enforced by both a validation rule and a unique index, so a split can never contain two indistinguishable people. Names are trimmed before validation so " Alex " cannot slip past the check and then collide with the index.
+
+The organizer is added as a participant when a bill is created, linked to their account. They can be removed if they only picked up the cheque.
+
+Adding someone by email, and letting a guest claim their own row later, are not built. Only the organizer is ever linked to a `User` today.
 
 ### LineItemAssignment
 

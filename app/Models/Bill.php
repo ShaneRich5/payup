@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, LineItem> $lineItems
+ * @property-read Collection<int, Participant> $participants
+ * @property-read int|null $participants_count
  * @property-read User $organizer
  */
 #[Fillable(['merchant_name', 'occurred_on', 'currency'])]
@@ -42,6 +44,14 @@ class Bill extends Model
     public function lineItems(): HasMany
     {
         return $this->hasMany(LineItem::class);
+    }
+
+    /**
+     * @return HasMany<Participant, $this>
+     */
+    public function participants(): HasMany
+    {
+        return $this->hasMany(Participant::class);
     }
 
     /**

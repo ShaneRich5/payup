@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BillController;
+use App\Http\Controllers\ParticipantController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -22,6 +23,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('bills/{bill}', [BillController::class, 'update'])
         ->whereNumber('bill')
         ->name('bills.update');
+
+    Route::post('bills/{bill}/participants', [ParticipantController::class, 'store'])
+        ->whereNumber('bill')
+        ->name('bills.participants.store');
+
+    Route::delete('bills/{bill}/participants/{participant}', [ParticipantController::class, 'destroy'])
+        ->whereNumber(['bill', 'participant'])
+        ->name('bills.participants.destroy');
 });
 
 require __DIR__.'/settings.php';

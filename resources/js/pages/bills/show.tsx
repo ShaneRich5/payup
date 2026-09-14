@@ -1,9 +1,16 @@
-import { Head, Link } from '@inertiajs/react';
-import { Pencil } from 'lucide-react';
+import { Form, Head, Link } from '@inertiajs/react';
+import { Pencil, Plus, X } from 'lucide-react';
 import Heading from '@/components/heading';
+import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { formatMoney } from '@/lib/utils';
 import { edit } from '@/routes/bills';
+import {
+    destroy as removeParticipant,
+    store as addParticipant,
+} from '@/routes/bills/participants';
 
 type BillLineItem = {
     id: number;
@@ -13,6 +20,12 @@ type BillLineItem = {
     total_cents: number;
 };
 
+type BillParticipant = {
+    id: number;
+    display_name: string;
+    is_guest: boolean;
+};
+
 type BillDetail = {
     id: number;
     merchant_name: string;
@@ -20,6 +33,7 @@ type BillDetail = {
     currency: string;
     subtotal_cents: number;
     line_items: BillLineItem[];
+    participants: BillParticipant[];
 };
 
 // Built from the parts rather than `new Date(iso)`, which reads a date-only
@@ -84,8 +98,88 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
                 </span>
             </div>
 
-            <p className="text-muted-foreground mt-8 text-sm">
-                Splitting this between people comes next.
+            <section className="mt-10 space-y-4">
+                <div>
+                    <h2 className="text-base font-medium">Splitting between</h2>
+                    <p className="text-muted-foreground text-sm">
+                        Add everyone who was at the table. Guests do not need an
+                        account.
+                    </p>
+                </div>
+
+                {bill.participants.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">
+                        Nobody on this bill yet.
+                    </p>
+                ) : (
+                    <ul className="flex flex-wrap gap-2">
+                        {bill.participants.map((participant) => (
+                            <li key={participant.id}>
+                                <span className="bg-muted flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-sm">
+                                    {participant.display_name}
+                                    {!participant.is_guest && (
+                                        <span className="text-muted-foreground text-xs">
+                                            (you)
+                                        </span>
+                                    )}
+                                    <Link
+                                        href={removeParticipant([
+                                            bill.id,
+                                            participant.id,
+                                        ])}
+                                        as="button"
+                                        preserveScroll
+                                        className="hover:bg-background rounded-full p-1"
+                                    >
+                                        <X className="size-3.5" />
+                                        <span className="sr-only">
+                                            Remove {participant.display_name}
+                                        </span>
+                                    </Link>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+
+                <Form
+                    {...addParticipant.form(bill.id)}
+                    options={{ preserveScroll: true }}
+                    resetOnSuccess
+                    className="flex max-w-sm items-start gap-2"
+                >
+                    {({ processing, errors }) => (
+                        <>
+                            <div className="grid flex-1 gap-1">
+                                <Label
+                                    htmlFor="display_name"
+                                    className="sr-only"
+                                >
+                                    Name
+                                </Label>
+                                <Input
+                                    id="display_name"
+                                    name="display_name"
+                                    placeholder="Add someone"
+                                    required
+                                />
+                                <InputError message={errors.display_name} />
+                            </div>
+                            <Button
+                                type="submit"
+                                variant="outline"
+                                disabled={processing}
+                            >
+                                <Plus />
+                                Add
+                            </Button>
+                        </>
+                    )}
+                </Form>
+            </section>
+
+            <p className="text-muted-foreground mt-10 text-sm">
+                Assigning items to people comes next.
             </p>
         </>
     );

@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateBill;
 use App\Actions\UpdateBill;
+use App\Concerns\ResolvesOwnBill;
 use App\Http\Requests\BillRequest;
 use App\Models\Bill;
 use App\Models\LineItem;
+use App\Models\Participant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -14,6 +16,8 @@ use Inertia\Response;
 
 class BillController extends Controller
 {
+    use ResolvesOwnBill;
+
     /**
      * List the bills the current user organized.
      */
@@ -21,6 +25,7 @@ class BillController extends Controller
     {
         $bills = $request->user()->bills()
             ->with('lineItems')
+            ->withCount('participants')
             ->latest('occurred_on')
             ->latest('id')
             ->get()
@@ -30,6 +35,7 @@ class BillController extends Controller
                 'occurred_on' => $bill->occurred_on->toDateString(),
                 'currency' => $bill->currency,
                 'item_count' => $bill->lineItems->count(),
+                'participant_count' => $bill->participants_count,
                 'subtotal_cents' => $bill->subtotalCents(),
             ]);
 
@@ -59,11 +65,11 @@ class BillController extends Controller
     }
 
     /**
-     * Show a single bill and its line items.
+     * Show a single bill, its line items, and who is splitting it.
      */
     public function show(Request $request, int $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill);
+        $found = $this->findOwnBill($request, $bill)->load('lineItems', 'participants');
 
         return Inertia::render('bills/show', [
             'bill' => [
@@ -79,6 +85,11 @@ class BillController extends Controller
                     'unit_price_cents' => $lineItem->unit_price_cents,
                     'total_cents' => $lineItem->totalCents(),
                 ]),
+                'participants' => $found->participants->map(fn (Participant $participant): array => [
+                    'id' => $participant->id,
+                    'display_name' => $participant->display_name,
+                    'is_guest' => $participant->isGuest(),
+                ]),
             ],
         ]);
     }
@@ -88,7 +99,7 @@ class BillController extends Controller
      */
     public function edit(Request $request, int $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill);
+        $found = $this->findOwnBill($request, $bill)->load('lineItems');
 
         return Inertia::render('bills/edit', [
             'bill' => [
@@ -116,17 +127,5 @@ class BillController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Bill updated.')]);
 
         return to_route('bills.show', $found);
-    }
-
-    /**
-     * Resolve a bill through the current user's own bills, so a bill belonging to
-     * anyone else is indistinguishable from one that does not exist.
-     *
-     * Move this to a policy once bills become visible to their participants and
-     * "may view" stops meaning "organized it".
-     */
-    private function findOwnBill(Request $request, int $id): Bill
-    {
-        return $request->user()->bills()->with('lineItems')->findOrFail($id);
     }
 }

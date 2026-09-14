@@ -2,6 +2,7 @@
 
 use App\Models\Bill;
 use App\Models\LineItem;
+use App\Models\Participant;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia;
 
@@ -272,4 +273,47 @@ test('a bill id that does not exist is not found', function () {
     $this->actingAs(User::factory()->create())
         ->get(route('bills.show', 999))
         ->assertNotFound();
+});
+
+test('the organizer is added as a participant linked to their account', function () {
+    $user = User::factory()->create(['name' => 'Shane']);
+
+    $this->actingAs($user)
+        ->post(route('bills.store'), billPayload())
+        ->assertSessionHasNoErrors();
+
+    $participant = Bill::sole()->participants()->sole();
+
+    expect($participant->user_id)->toBe($user->id);
+    expect($participant->display_name)->toBe('Shane');
+    expect($participant->isGuest())->toBeFalse();
+});
+
+test('the bill list counts the people on each bill', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'organizer')->create();
+    Participant::factory()->for($bill)->count(3)->create();
+
+    $response = $this->actingAs($user)->get(route('dashboard'));
+
+    $response->assertInertia(
+        fn (AssertableInertia $page) => $page->where('bills.0.participant_count', 3)
+    );
+});
+
+test('a bill shows who is splitting it', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'organizer')->create();
+    Participant::factory()->for($bill)->create(['display_name' => 'Alex']);
+    Participant::factory()->for($bill)->forUser($user)->create();
+
+    $response = $this->actingAs($user)->get(route('bills.show', $bill));
+
+    $response->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->has('bill.participants', 2)
+            ->where('bill.participants.0.display_name', 'Alex')
+            ->where('bill.participants.0.is_guest', true)
+            ->where('bill.participants.1.is_guest', false)
+    );
 });

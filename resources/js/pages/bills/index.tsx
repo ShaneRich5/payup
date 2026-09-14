@@ -11,6 +11,7 @@ type BillSummary = {
     occurred_on: string;
     currency: string;
     item_count: number;
+    participant_count: number;
     subtotal_cents: number;
 };
 
@@ -70,7 +71,11 @@ export default function BillsIndex({ bills }: { bills: BillSummary[] }) {
                                         {bill.item_count}{' '}
                                         {bill.item_count === 1
                                             ? 'item'
-                                            : 'items'}
+                                            : 'items'}{' '}
+                                        · {bill.participant_count}{' '}
+                                        {bill.participant_count === 1
+                                            ? 'person'
+                                            : 'people'}
                                     </span>
                                 </span>
                                 <span className="shrink-0 font-medium tabular-nums">
