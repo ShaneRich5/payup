@@ -47,7 +47,6 @@ erDiagram
         string merchant_name "free text for now"
         date occurred_on
         string currency
-        int subtotal_cents
         string split_mode "equal, itemized, mixed"
         string receipt_image_path "nullable"
         timestamp finalized_at "nullable"
@@ -120,11 +119,17 @@ This is not a credential. It is the equivalent of "here's my Venmo." It is still
 
 ### Bill
 
-A split event. Holds the receipt image (if scanned), merchant name (free text for now), date, currency, subtotal, the organizer, and the split mode.
+A split event. Holds the receipt image (if scanned), merchant name (free text for now), date, currency, the organizer, and the split mode.
+
+The subtotal is **not** a column — it is summed from the line items on read. Storing it would give two sources of truth for the same number and invite drift the moment an item is edited.
+
+Implemented so far: organizer, merchant name, date, currency. `split_mode` arrives with the split modes, `receipt_image_path` with OCR, and `finalized_at` with the shared split view.
 
 ### LineItem
 
 One item on a bill — name, quantity, unit price. Created by OCR or entered manually. `source` records which, for debugging OCR quality, **not** to restrict editing: every item is freely editable regardless of source. There is no per-item confidence score in the MVP.
+
+`source` is not a column yet — it only carries information once OCR exists, so it lands with [issue #6](https://github.com/ShaneRich5/payup/issues/6).
 
 ### Adjustment
 

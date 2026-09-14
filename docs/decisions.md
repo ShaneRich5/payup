@@ -22,6 +22,18 @@ All extracted items are presented identically and are equally editable. Possible
 **Receipts are immutable.**
 Once recorded, a payment receipt is never edited. Corrections create new records.
 
+**Money is stored as integer cents; a bill's subtotal is derived, not stored.**
+Every amount is an integer `*_cents` column, never a float. A bill's subtotal is summed from its line items on read rather than persisted, so the two cannot disagree after an edit. See [`split-math.md`](split-math.md).
+
+**Dollars are converted to cents at the HTTP boundary.**
+Validation caps prices at two decimal places, and the form request narrows the payload into a typed shape before the action sees it. The action never receives loose request data, which is what lets the same action serve a future mobile or MCP client.
+
+**Editing a bill replaces its line items wholesale.**
+An update deletes the existing items and inserts the submitted set, rather than matching them up by id. Nothing references a line item yet, so no identity is worth preserving, and accepting ids from the client would mean guarding against ids that belong to someone else's bill. Revisit when item assignments land ([issue #9](https://github.com/ShaneRich5/payup/issues/9)) — at that point item identity starts carrying meaning and a sync strategy is needed.
+
+**Bill visibility is enforced by scoping the query, not by a policy — for now.**
+A bill is resolved through the current user's own bills, so another person's bill is a 404 rather than a 403: you should not be able to learn that a bill exists. This belongs in a `BillPolicy` once bills become visible to their participants and "may view" stops meaning "organized it". That will want an `app/Policies` directory, which does not exist yet.
+
 **Guests are first-class.**
 A participant does not need an account. A bill has to work when the organizer is the only user with a login.
 
