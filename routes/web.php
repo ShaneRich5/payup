@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\BillController;
-use App\Http\Controllers\ParticipantController;
+use App\Http\Controllers\BillRecipientController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -24,13 +24,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereUlid('bill')
         ->name('bills.update');
 
-    Route::post('bills/{bill}/participants', [ParticipantController::class, 'store'])
+    Route::post('bills/{bill}/recipients', [BillRecipientController::class, 'store'])
         ->whereUlid('bill')
-        ->name('bills.participants.store');
+        ->name('bills.recipients.store');
 
-    Route::delete('bills/{bill}/participants/{participant}', [ParticipantController::class, 'destroy'])
-        ->whereUlid(['bill', 'participant'])
-        ->name('bills.participants.destroy');
+    Route::delete('bills/{bill}/recipients/{recipient}', [BillRecipientController::class, 'destroy'])
+        ->whereUlid(['bill', 'recipient'])
+        ->name('bills.recipients.destroy');
 });
 
 require __DIR__.'/settings.php';

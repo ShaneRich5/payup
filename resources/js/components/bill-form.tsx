@@ -7,16 +7,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatMoney } from '@/lib/utils';
 
-export type LineItemInput = {
-    name: string;
+export type BillItemInput = {
+    description: string;
     quantity: string;
     unit_price: string;
 };
 
 export type BillFormValues = {
-    merchant_name: string;
+    title: string;
     occurred_on: string;
-    line_items: LineItemInput[];
+    tax: string;
+    tip: string;
+    items: BillItemInput[];
 };
 
 type Props = {
@@ -25,8 +27,8 @@ type Props = {
     submitLabel: string;
 };
 
-export function blankLineItem(): LineItemInput {
-    return { name: '', quantity: '1', unit_price: '' };
+export function blankBillItem(): BillItemInput {
+    return { description: '', quantity: '1', unit_price: '' };
 }
 
 // The server compares against its own "today", so seed from the local date
@@ -39,17 +41,24 @@ export function todayIso(): string {
     return `${now.getFullYear()}-${month}-${day}`;
 }
 
-function subtotalCents(lineItems: LineItemInput[]): number {
-    return lineItems.reduce((total, lineItem) => {
-        const price = Math.round(Number(lineItem.unit_price) * 100);
-        const quantity = Number(lineItem.quantity);
+function toCents(amount: string): number {
+    const cents = Math.round(Number(amount) * 100);
 
-        if (!Number.isFinite(price) || !Number.isFinite(quantity)) {
-            return total;
-        }
+    return Number.isFinite(cents) ? cents : 0;
+}
 
-        return total + price * quantity;
-    }, 0);
+function toCount(quantity: string): number {
+    const count = Number(quantity);
+
+    return Number.isFinite(count) ? count : 0;
+}
+
+function subtotalCents(items: BillItemInput[]): number {
+    return items.reduce(
+        (total, item) =>
+            total + toCents(item.unit_price) * toCount(item.quantity),
+        0,
+    );
 }
 
 export function BillForm({ action, initialValues, submitLabel }: Props) {
@@ -64,19 +73,22 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
     const errorFor = (key: string): string | undefined =>
         (errors as Record<string, string | undefined>)[key];
 
-    const updateLineItem = (index: number, patch: Partial<LineItemInput>) => {
+    const subtotal = subtotalCents(data.items);
+    const total = subtotal + toCents(data.tax) + toCents(data.tip);
+
+    const updateItem = (index: number, patch: Partial<BillItemInput>) => {
         setData(
-            'line_items',
-            data.line_items.map((lineItem, current) =>
-                current === index ? { ...lineItem, ...patch } : lineItem,
+            'items',
+            data.items.map((item, current) =>
+                current === index ? { ...item, ...patch } : item,
             ),
         );
     };
 
-    const removeLineItem = (index: number) => {
+    const removeItem = (index: number) => {
         setData(
-            'line_items',
-            data.line_items.filter((_, current) => current !== index),
+            'items',
+            data.items.filter((_, current) => current !== index),
         );
     };
 
@@ -89,18 +101,18 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
         <form onSubmit={submit} className="space-y-8">
             <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-2">
-                    <Label htmlFor="merchant_name">Where</Label>
+                    <Label htmlFor="title">Where</Label>
                     <Input
-                        id="merchant_name"
-                        value={data.merchant_name}
+                        id="title"
+                        value={data.title}
                         onChange={(event) =>
-                            setData('merchant_name', event.target.value)
+                            setData('title', event.target.value)
                         }
                         placeholder="Restaurant name"
                         autoFocus
                         required
                     />
-                    <InputError message={errors.merchant_name} />
+                    <InputError message={errors.title} />
                 </div>
 
                 <div className="grid gap-2">
@@ -119,34 +131,29 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
             </div>
 
             <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-base font-medium">Items</h2>
-                    <span className="text-muted-foreground text-sm tabular-nums">
-                        Subtotal {formatMoney(subtotalCents(data.line_items))}
-                    </span>
-                </div>
+                <h2 className="text-base font-medium">Items</h2>
 
-                <InputError message={errors.line_items} />
+                <InputError message={errors.items} />
 
                 <ul className="space-y-3">
-                    {data.line_items.map((lineItem, index) => (
+                    {data.items.map((item, index) => (
                         <li
                             key={index}
                             className="grid grid-cols-[1fr_4rem_5.5rem_auto] items-start gap-2"
                         >
                             <div className="grid gap-1">
                                 <Label
-                                    htmlFor={`line_items.${index}.name`}
+                                    htmlFor={`items.${index}.description`}
                                     className="sr-only"
                                 >
                                     Item name
                                 </Label>
                                 <Input
-                                    id={`line_items.${index}.name`}
-                                    value={lineItem.name}
+                                    id={`items.${index}.description`}
+                                    value={item.description}
                                     onChange={(event) =>
-                                        updateLineItem(index, {
-                                            name: event.target.value,
+                                        updateItem(index, {
+                                            description: event.target.value,
                                         })
                                     }
                                     placeholder="Item"
@@ -154,25 +161,25 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                                 />
                                 <InputError
                                     message={errorFor(
-                                        `line_items.${index}.name`,
+                                        `items.${index}.description`,
                                     )}
                                 />
                             </div>
 
                             <div className="grid gap-1">
                                 <Label
-                                    htmlFor={`line_items.${index}.quantity`}
+                                    htmlFor={`items.${index}.quantity`}
                                     className="sr-only"
                                 >
                                     Quantity
                                 </Label>
                                 <Input
-                                    id={`line_items.${index}.quantity`}
+                                    id={`items.${index}.quantity`}
                                     type="number"
                                     min={1}
-                                    value={lineItem.quantity}
+                                    value={item.quantity}
                                     onChange={(event) =>
-                                        updateLineItem(index, {
+                                        updateItem(index, {
                                             quantity: event.target.value,
                                         })
                                     }
@@ -181,24 +188,24 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                                 />
                                 <InputError
                                     message={errorFor(
-                                        `line_items.${index}.quantity`,
+                                        `items.${index}.quantity`,
                                     )}
                                 />
                             </div>
 
                             <div className="grid gap-1">
                                 <Label
-                                    htmlFor={`line_items.${index}.unit_price`}
+                                    htmlFor={`items.${index}.unit_price`}
                                     className="sr-only"
                                 >
                                     Price
                                 </Label>
                                 <Input
-                                    id={`line_items.${index}.unit_price`}
+                                    id={`items.${index}.unit_price`}
                                     inputMode="decimal"
-                                    value={lineItem.unit_price}
+                                    value={item.unit_price}
                                     onChange={(event) =>
-                                        updateLineItem(index, {
+                                        updateItem(index, {
                                             unit_price: event.target.value,
                                         })
                                     }
@@ -208,7 +215,7 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                                 />
                                 <InputError
                                     message={errorFor(
-                                        `line_items.${index}.unit_price`,
+                                        `items.${index}.unit_price`,
                                     )}
                                 />
                             </div>
@@ -217,8 +224,8 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => removeLineItem(index)}
-                                disabled={data.line_items.length === 1}
+                                onClick={() => removeItem(index)}
+                                disabled={data.items.length === 1}
                             >
                                 <Trash2 />
                                 <span className="sr-only">
@@ -234,15 +241,58 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                     variant="outline"
                     size="sm"
                     onClick={() =>
-                        setData('line_items', [
-                            ...data.line_items,
-                            blankLineItem(),
-                        ])
+                        setData('items', [...data.items, blankBillItem()])
                     }
                 >
                     <Plus />
                     Add item
                 </Button>
+            </div>
+
+            <div className="border-border space-y-3 border-t pt-6">
+                <div className="flex items-baseline justify-between gap-4 text-sm">
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span className="tabular-nums">
+                        {formatMoney(subtotal)}
+                    </span>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-2">
+                        <Label htmlFor="tax">Tax</Label>
+                        <Input
+                            id="tax"
+                            inputMode="decimal"
+                            value={data.tax}
+                            onChange={(event) =>
+                                setData('tax', event.target.value)
+                            }
+                            placeholder="0.00"
+                            className="text-right tabular-nums"
+                        />
+                        <InputError message={errors.tax} />
+                    </div>
+
+                    <div className="grid gap-2">
+                        <Label htmlFor="tip">Tip</Label>
+                        <Input
+                            id="tip"
+                            inputMode="decimal"
+                            value={data.tip}
+                            onChange={(event) =>
+                                setData('tip', event.target.value)
+                            }
+                            placeholder="0.00"
+                            className="text-right tabular-nums"
+                        />
+                        <InputError message={errors.tip} />
+                    </div>
+                </div>
+
+                <div className="flex items-baseline justify-between gap-4 font-medium">
+                    <span>Total</span>
+                    <span className="tabular-nums">{formatMoney(total)}</span>
+                </div>
             </div>
 
             <Button type="submit" disabled={processing}>

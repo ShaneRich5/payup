@@ -15,13 +15,12 @@ Payup solves both: OCR the receipt, let people claim their items, and surface ev
 
 ## How a split works
 
-1. The organizer photographs a receipt. OCR extracts the line items — best-effort, and always editable.
+1. The owner photographs a receipt. OCR extracts the items — best-effort, and always editable.
 2. They correct anything OCR got wrong. This is a normal step, not an error path.
-3. They add participants. Participants can be registered users or guests (name only, no account needed).
-4. They choose how to split: equally, itemized (assign items to people, including items shared across a subset), or a mix of both on the same bill.
-5. Adjustments — tax, tip, discount, service charge — are allocated proportionally across the bill or assigned to specific people.
-6. The split is shared. Each payer sees what they owe and every payment method the payee accepts.
-7. As people pay, payments are recorded as receipts. A recorded receipt is immutable; a correction is a new record.
+3. They add tax and tip, and add recipients — the people splitting the bill. Recipients are reused across every bill: add "Alex" once, and they're there next time too.
+4. They assign items to recipients — evenly across a group, or a custom amount per person.
+5. Payup generates a payment request per recipient, with a shareable link, showing the amount owed and every payment method the owner accepts.
+6. As requests are viewed, reminded, and paid, that activity is tracked against the request.
 
 ## Status
 
@@ -29,9 +28,9 @@ Being rebuilt from scratch. The current live version runs at [payup.devcorestudi
 
 Progress is tracked on the [Payup Rebuild board](https://github.com/users/ShaneRich5/projects/10), backed by [GitHub Issues](https://github.com/ShaneRich5/payup/issues).
 
-Rough build order — design before schema: minimal layout → stub pages for each screen → data model → auth → payment methods → bills → OCR and line-item correction → split modes → shared split view → payment receipts.
+Rough build order — design before schema: minimal layout → stub pages for each screen → data model → auth → bills and reusable recipients → OCR and item correction → payment methods → item splits → shared split view → payment requests.
 
-The stub pages come first deliberately. Workshopping the line-item review and shared-split screens tends to surface data-model questions while the schema is still cheap to change. Split-math tests are written alongside the split features, not after them.
+The stub pages come first deliberately. Workshopping the item-review and shared-split screens tends to surface data-model questions while the schema is still cheap to change. Split-math tests are written alongside the split features, not after them.
 
 ## Tech stack
 
@@ -102,7 +101,7 @@ php artisan test --compact --filter=splitsEqually
 These constrain the design and are easy to violate by accident:
 
 - **No payment credentials, ever.** A stored payment method is a public handle or link (`venmo.com/u/handle`) — the equivalent of telling someone your Venmo. It is still personal data: never expose one user's payment methods to anyone outside that bill.
-- **OCR output is never authoritative.** Every extracted line item is freely editable, and correcting them is part of the expected flow.
-- **Receipts are immutable.** Once a payment is recorded, it is never edited. Corrections are new records.
-- **Every cent is accounted for.** Splits must not lose or invent money to rounding. See [`docs/split-math.md`](docs/split-math.md).
-- **Payup is receipt-centric, not a ledger.** There are no running balances between users — only bills, computed shares, and proof of payment.
+- **OCR output is never authoritative.** Every extracted item is freely editable, and correcting them is part of the expected flow.
+- **A sent payment request never silently changes.** Its amount is frozen when sent; correcting the underlying bill afterwards creates a new request rather than mutating the old one.
+- **Every cent is accounted for.** Item splits must not lose or invent money to rounding. See [`docs/split-math.md`](docs/split-math.md).
+- **No running balance between users.** Only bills, their totals, and payment-request status — never a cross-bill "Alex owes you $34" view.

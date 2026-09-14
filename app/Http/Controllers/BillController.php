@@ -7,8 +7,8 @@ use App\Actions\UpdateBill;
 use App\Concerns\ResolvesOwnBill;
 use App\Http\Requests\BillRequest;
 use App\Models\Bill;
-use App\Models\LineItem;
-use App\Models\Participant;
+use App\Models\BillItem;
+use App\Models\Recipient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,24 +19,23 @@ class BillController extends Controller
     use ResolvesOwnBill;
 
     /**
-     * List the bills the current user organized.
+     * List the bills the current user owns.
      */
     public function index(Request $request): Response
     {
         $bills = $request->user()->bills()
-            ->with('lineItems')
-            ->withCount('participants')
+            ->withCount(['items', 'recipients'])
             ->latest('occurred_on')
             ->latest('id')
             ->get()
             ->map(fn (Bill $bill): array => [
                 'id' => $bill->id,
-                'merchant_name' => $bill->merchant_name,
+                'title' => $bill->title,
                 'occurred_on' => $bill->occurred_on->toDateString(),
                 'currency' => $bill->currency,
-                'item_count' => $bill->lineItems->count(),
-                'participant_count' => $bill->participants_count,
-                'subtotal_cents' => $bill->subtotalCents(),
+                'item_count' => $bill->items_count,
+                'recipient_count' => $bill->recipients_count,
+                'total_cents' => $bill->total_cents,
             ]);
 
         return Inertia::render('bills/index', [
@@ -53,7 +52,7 @@ class BillController extends Controller
     }
 
     /**
-     * Store a hand-entered bill and its line items.
+     * Store a hand-entered bill and its items.
      */
     public function store(BillRequest $request, CreateBill $createBill): RedirectResponse
     {
@@ -65,30 +64,33 @@ class BillController extends Controller
     }
 
     /**
-     * Show a single bill, its line items, and who is splitting it.
+     * Show a single bill, its items, and who is splitting it.
      */
     public function show(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('lineItems', 'participants');
+        $found = $this->findOwnBill($request, $bill)->load('items', 'recipients');
 
         return Inertia::render('bills/show', [
             'bill' => [
                 'id' => $found->id,
-                'merchant_name' => $found->merchant_name,
+                'title' => $found->title,
                 'occurred_on' => $found->occurred_on->toDateString(),
                 'currency' => $found->currency,
-                'subtotal_cents' => $found->subtotalCents(),
-                'line_items' => $found->lineItems->map(fn (LineItem $lineItem): array => [
-                    'id' => $lineItem->id,
-                    'name' => $lineItem->name,
-                    'quantity' => $lineItem->quantity,
-                    'unit_price_cents' => $lineItem->unit_price_cents,
-                    'total_cents' => $lineItem->totalCents(),
+                'subtotal_cents' => $found->subtotal_cents,
+                'tax_cents' => $found->tax_cents,
+                'tip_cents' => $found->tip_cents,
+                'total_cents' => $found->total_cents,
+                'items' => $found->items->map(fn (BillItem $item): array => [
+                    'id' => $item->id,
+                    'description' => $item->description,
+                    'quantity' => $item->quantity,
+                    'unit_price_cents' => $item->unit_price_cents,
+                    'total_cents' => $item->total_cents,
                 ]),
-                'participants' => $found->participants->map(fn (Participant $participant): array => [
-                    'id' => $participant->id,
-                    'display_name' => $participant->display_name,
-                    'is_guest' => $participant->isGuest(),
+                'recipients' => $found->recipients->map(fn (Recipient $recipient): array => [
+                    'id' => $recipient->id,
+                    'name' => $recipient->name,
+                    'is_reachable' => $recipient->isReachable(),
                 ]),
             ],
         ]);
@@ -99,24 +101,26 @@ class BillController extends Controller
      */
     public function edit(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('lineItems');
+        $found = $this->findOwnBill($request, $bill)->load('items');
 
         return Inertia::render('bills/edit', [
             'bill' => [
                 'id' => $found->id,
-                'merchant_name' => $found->merchant_name,
+                'title' => $found->title,
                 'occurred_on' => $found->occurred_on->toDateString(),
-                'line_items' => $found->lineItems->map(fn (LineItem $lineItem): array => [
-                    'name' => $lineItem->name,
-                    'quantity' => (string) $lineItem->quantity,
-                    'unit_price' => number_format($lineItem->unit_price_cents / 100, 2, '.', ''),
+                'tax' => $this->toDecimal($found->tax_cents),
+                'tip' => $this->toDecimal($found->tip_cents),
+                'items' => $found->items->map(fn (BillItem $item): array => [
+                    'description' => $item->description,
+                    'quantity' => (string) $item->quantity,
+                    'unit_price' => $this->toDecimal($item->unit_price_cents),
                 ]),
             ],
         ]);
     }
 
     /**
-     * Replace a bill's details and line items.
+     * Replace a bill's details and items.
      */
     public function update(BillRequest $request, string $bill, UpdateBill $updateBill): RedirectResponse
     {
@@ -127,5 +131,10 @@ class BillController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Bill updated.')]);
 
         return to_route('bills.show', $found);
+    }
+
+    private function toDecimal(int $cents): string
+    {
+        return number_format($cents / 100, 2, '.', '');
     }
 }

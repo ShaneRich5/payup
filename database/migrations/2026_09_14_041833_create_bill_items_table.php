@@ -8,19 +8,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('participants', function (Blueprint $table) {
+        Schema::create('bill_items', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->foreignUlid('bill_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
-            $table->string('display_name');
+            $table->string('description');
+            $table->unsignedInteger('quantity')->default(1);
+            $table->integer('unit_price_cents');
+            $table->integer('total_cents');
             $table->timestamps();
-
-            $table->unique(['bill_id', 'display_name']);
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('participants');
+        Schema::dropIfExists('bill_items');
     }
 };

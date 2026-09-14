@@ -7,12 +7,12 @@ import { create, show } from '@/routes/bills';
 
 type BillSummary = {
     id: string;
-    merchant_name: string;
+    title: string;
     occurred_on: string;
     currency: string;
     item_count: number;
-    participant_count: number;
-    subtotal_cents: number;
+    recipient_count: number;
+    total_cents: number;
 };
 
 // Built from the parts rather than `new Date(iso)`, which reads a date-only
@@ -64,7 +64,7 @@ export default function BillsIndex({ bills }: { bills: BillSummary[] }) {
                             >
                                 <span className="min-w-0">
                                     <span className="block truncate font-medium">
-                                        {bill.merchant_name}
+                                        {bill.title}
                                     </span>
                                     <span className="text-muted-foreground block text-sm">
                                         {formatDate(bill.occurred_on)} ·{' '}
@@ -72,15 +72,15 @@ export default function BillsIndex({ bills }: { bills: BillSummary[] }) {
                                         {bill.item_count === 1
                                             ? 'item'
                                             : 'items'}{' '}
-                                        · {bill.participant_count}{' '}
-                                        {bill.participant_count === 1
+                                        · {bill.recipient_count}{' '}
+                                        {bill.recipient_count === 1
                                             ? 'person'
                                             : 'people'}
                                     </span>
                                 </span>
                                 <span className="shrink-0 font-medium tabular-nums">
                                     {formatMoney(
-                                        bill.subtotal_cents,
+                                        bill.total_cents,
                                         bill.currency,
                                     )}
                                 </span>

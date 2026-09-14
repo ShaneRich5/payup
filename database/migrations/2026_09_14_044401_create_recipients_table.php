@@ -8,18 +8,20 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('line_items', function (Blueprint $table) {
+        Schema::create('recipients', function (Blueprint $table) {
             $table->ulid('id')->primary();
-            $table->foreignUlid('bill_id')->constrained()->cascadeOnDelete();
+            $table->foreignUlid('owner_id')->constrained('users')->cascadeOnDelete();
             $table->string('name');
-            $table->unsignedInteger('quantity')->default(1);
-            $table->integer('unit_price_cents');
+            $table->string('email')->nullable();
+            $table->string('phone')->nullable();
             $table->timestamps();
+
+            $table->unique(['owner_id', 'name']);
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('line_items');
+        Schema::dropIfExists('recipients');
     }
 };

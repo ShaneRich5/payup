@@ -4,14 +4,23 @@ A running record of what is settled and what is not, so the same debates do not 
 
 ## Settled
 
+**Adopted the reconstructed original design over the from-scratch rebuild's first schema.**
+The rebuild started with an original schema (`Bill` → `LineItem` → `Participant`, a derived `Adjustment`/`Split`). Recovered notes from the original scoping session described a different, more thought-through design — `Bill` → `BillItem` → `BillItemSplit`, reusable `Recipient`s, and a `PaymentRequest` with its own reminder/event history. The recovered design is better in three concrete ways the original schema missed: it can express a per-item modifier (extra cheese on one person's burger), it tracks payment-request activity as first-class rows instead of a couple of timestamp columns, and it stores split amounts as resolved cents instead of re-deriving them from shares on every read. The rebuild's schema, models, controllers, and tests were reworked to match it. See [`data-model.md`](data-model.md).
+
 **Payup does not move money.**
-It records amounts owed and proof of payment. Actual transfers happen in Venmo, Cash App, and friends. This keeps Payup out of payment processing, regulatory scope, and holding funds.
+It tracks amounts owed and payment-request status. Actual transfers happen in Venmo, Cash App, and friends. This keeps Payup out of payment processing, regulatory scope, and holding funds.
 
 **Payment methods are stored handles, not integrations.**
 A payment method is a user-entered provider plus a public handle or deep link. No OAuth, no provider APIs, no verification in v1. This collapses what would have been the largest integration surface in the project into a CRUD form.
 
-**Receipt-centric, not a ledger.**
-No running balances between users. A bill computes per-person shares; receipts record payment. There is no "Alex owes you $34 overall" view, and adding one would change the data model substantially.
+**No running balance between users.**
+A bill has its own totals; nothing sums a person's standing across bills. There is no "Alex owes you $34 overall" view, and adding one would change the data model substantially.
+
+**There is no separate payments/receipts ledger.**
+Whether a payment request has been paid lives on `PaymentRequest.status` (`pending` → `sent` → `viewed` → `partially_paid` / `paid`, or `cancelled` / `expired`), not a dedicated `Receipt`/`Payment` table. This reverses an earlier decision in this file ("receipts are immutable") from the first schema, which introduced an immutable payment-proof entity before there was any payment processing to justify it. A real payments ledger is worth adding once Payup integrates a provider (Stripe, ACH) and needs transaction ids, refunds, and reconciliation — not before. See [`data-model.md`](data-model.md).
+
+**A bill's totals are stored columns, recalculated on write — not derived on read.**
+This is the opposite of an earlier decision in this file. `subtotal_cents` and `total_cents` live directly on `Bill` and are recalculated by `Bill::recalculateTotals()` every time items, tax, or tip change, then saved. The tradeoff is explicit: every write path that touches a bill's items has to remember to call `recalculateTotals()`, or the stored total silently disagrees with the items. In exchange, a bill's own row is always a complete, queryable snapshot — the index page can list totals without loading every bill's items, and a `PaymentRequest`'s frozen `amount_cents` has something stable to be a snapshot _of_.
 
 **OCR is best-effort and required for the MVP.**
 Accuracy is explicitly _not_ expected to be high. Manual correction is a normal step in the flow, not a fallback for rare failures. The UX must make correcting items fast.
@@ -19,28 +28,32 @@ Accuracy is explicitly _not_ expected to be high. Manual correction is a normal 
 **No per-item OCR confidence scoring in the MVP.**
 All extracted items are presented identically and are equally editable. Possible later enhancement.
 
-**Receipts are immutable.**
-Once recorded, a payment receipt is never edited. Corrections create new records.
+**Every table uses a ULID primary key, including `users`.**
+Bill, bill item, and recipient ids appear in URLs and shared split links, so a sequential integer would let anyone enumerate other people's bills and read the total count off the newest id — that part is a real security argument. `users.id` never appears in a URL, so switching it was a consistency choice, not a security one: every foreign key in the schema (`sessions.user_id`, `passkeys.user_id`, `bills.owner_id`, `recipients.owner_id`) now has a matching type on both sides, and there's one id format to reason about instead of two. `User` uses Laravel's `HasUlids` trait like every other model in the domain; Fortify, passkeys, and sessions needed no changes beyond the column type, since none of them assume an integer id.
 
-**Bill-domain records use ULID primary keys; `users` stays auto-incrementing.**
-Bill, line item, and participant ids appear in URLs and will appear in shared split links, so a sequential integer would let anyone enumerate other people's bills and read the total count off the newest id. ULIDs are used rather than UUIDv4 because they sort lexicographically by creation time, so `order by id` stays meaningful and index locality stays reasonable. `users` is untouched: it is never addressed by id in a URL, and Fortify, passkeys, sessions, and two-factor all key off it, so changing it would be risk without benefit.
+ULIDs are used rather than UUIDv4 because they sort lexicographically by creation time, so `order by id` stays meaningful and index locality stays reasonable.
 
-Routes constrain these parameters with `whereUlid()`, so a guessed integer never reaches a query.
+Routes constrain bill-domain parameters with `whereUlid()`, so a guessed integer never reaches a query. The `bill_recipient` pivot table has no primary key of its own — pivots don't need one. `passkeys.id` was left as a plain auto-incrementing integer; it's never referenced by anything outside its own table and carries no such tradeoff either way.
 
-**Money is stored as integer cents; a bill's subtotal is derived, not stored.**
-Every amount is an integer `*_cents` column, never a float. A bill's subtotal is summed from its line items on read rather than persisted, so the two cannot disagree after an edit. See [`split-math.md`](split-math.md).
+**Money is stored as integer cents, never a float.**
+`0.1 + 0.2 != 0.3`, and a bill is not the place to discover that. Dollars are converted to cents at the HTTP boundary: validation caps prices at two decimal places, and the form request narrows the payload into a typed shape before any action sees it, so the action never receives loose request data — which is also what lets the same action eventually serve a mobile or MCP client.
 
-**Dollars are converted to cents at the HTTP boundary.**
-Validation caps prices at two decimal places, and the form request narrows the payload into a typed shape before the action sees it. The action never receives loose request data, which is what lets the same action serve a future mobile or MCP client.
+**A recipient is reusable across bills; it never becomes a `User`.**
+`Recipient` has no link to `User` at all — not even a nullable one. A recipient is a name (plus optional email/phone) owned by the bill owner's address book, attached to as many bills as that owner likes via the `bill_recipient` pivot. Removing someone from a bill detaches the pivot row; it never deletes the `Recipient`, so they're still there for the next bill.
 
-**Editing a bill replaces its line items wholesale.**
-An update deletes the existing items and inserts the submitted set, rather than matching them up by id. Nothing references a line item yet, so no identity is worth preserving, and accepting ids from the client would mean guarding against ids that belong to someone else's bill. Revisit when item assignments land ([issue #9](https://github.com/ShaneRich5/payup/issues/9)) — at that point item identity starts carrying meaning and a sync strategy is needed.
+This replaces the first schema's `Participant`, which was a per-bill row with a nullable `user_id`, auto-created for the bill's organizer, and required retyping every guest on every bill. Notably, **the bill's owner is no longer automatically added as a recipient of their own bill** — that behavior existed for `Participant` and was not carried over, since a `Recipient` now represents someone being asked to pay, and the owner is the one collecting. If the owner also owes a share (e.g. splitting evenly including themselves), that needs its own recipient row like anyone else, or a different mechanism — currently undecided (see Open).
+
+**A payment request's amount is frozen at send time; the bill's totals are not.**
+`Bill.total_cents` is recalculated live whenever the bill changes. A `PaymentRequest` is a claim made at a point in time, so it snapshots `amount_cents` when sent — correcting a bill afterwards must not silently change what someone was already asked for. A stale request is cancelled and reissued rather than edited. Its public link uses a high-entropy `token` rather than the row's ULID, because ULIDs are time-ordered and the link is the only thing protecting a page that people open without an account.
+
+**A bill item's splits store resolved amounts, not shares.**
+`BillItemSplit.amount_cents` is the actual number of cents assigned, decided once when the split is made. This replaces an earlier `shares`-based design (`LineItemAssignment`, "2 of 3 shares to this person") that re-derived the dollar amount on every read using a largest-remainder rounding algorithm. Storing the resolved amount means rounding is settled once and the number in the database is auditable — it never silently changes if a rounding algorithm is later tweaked.
+
+**Editing a bill replaces its items wholesale.**
+An update deletes the existing `BillItem` rows and inserts the submitted set, rather than matching them up by id. Nothing references a bill item yet, so no identity is worth preserving, and accepting ids from the client would mean guarding against ids belonging to someone else's bill. Revisit once item splits land ([issue #9](https://github.com/ShaneRich5/payup/issues/9)) — at that point item identity starts carrying meaning and a sync strategy is needed.
 
 **Bill visibility is enforced by scoping the query, not by a policy — for now.**
-A bill is resolved through the current user's own bills, so another person's bill is a 404 rather than a 403: you should not be able to learn that a bill exists. This belongs in a `BillPolicy` once bills become visible to their participants and "may view" stops meaning "organized it". That will want an `app/Policies` directory, which does not exist yet.
-
-**Guests are first-class.**
-A participant does not need an account. A bill has to work when the organizer is the only user with a login.
+A bill is resolved through the current user's own bills, so another person's bill is a 404 rather than a 403: you should not be able to learn that a bill exists. This belongs in a `BillPolicy` once bills become visible to their recipients and "may view" stops meaning "owns it". That will want an `app/Policies` directory, which does not exist yet.
 
 **Rebuild rather than refactor.**
 The live app at `payup.devcorestudios.com` is being rebuilt from scratch in this repository to follow current practices for architecture, security, testing, and deployment.
@@ -53,17 +66,17 @@ Inertia serves the web SPA; a future versioned JSON API serves mobile and MCP cl
 
 ## Open
 
+**How does tax/tip get divided among recipients?**
+`tax_cents` and `tip_cents` are flat totals on the bill today. Nothing yet allocates a share of them into a recipient's `PaymentRequest.amount_cents`. Needs an answer before [#25](https://github.com/ShaneRich5/payup/issues/25) can compute what to ask each person for — likely proportional to each recipient's share of the item subtotal, but not yet decided.
+
+**Does the bill's owner ever need to be a recipient of their own bill?**
+Dropped along with `Participant`'s auto-added-organizer behavior. If the owner splits a bill evenly including themselves, something needs to represent that. Could be a `Recipient` row like anyone else, or handled entirely in the UI without a database row. Not yet decided.
+
 **Which OCR provider?**
 Needs evaluating on accuracy against real receipts, cost per scan, and integration effort. Sits behind an adapter interface so the choice is reversible. — [issue #6](https://github.com/ShaneRich5/payup/issues/6)
 
-**Can a guest claim their participant record later?**
-If a guest signs up, do their past participants and receipts link to the new account? Affects whether `participant.user_id` can be backfilled and what that means for immutable receipts already recorded against the guest.
-
-**Should people be reusable across bills?**
-Today a `Participant` is created fresh per bill, so the same friends are retyped every time. The reusable layer would be a `contacts` table (owner, name, phone) that `Participant` points at through a nullable `contact_id` — **not** a pivot between participant and bill. `Participant` has to stay the per-bill row because item assignments, splits, and receipts all attach to a person on a specific bill; a pivot would only rename that row and move those foreign keys onto it. The change is purely additive, so nothing needs deciding now to keep it open. The motivating case — texting someone their share — is mostly a notifications problem (SMS provider, consent, opt-out), not a schema one. — [issue #24](https://github.com/ShaneRich5/payup/issues/24)
-
-**Are adjustment allocation strategies a fixed set or custom per adjustment?**
-Currently three: `proportional`, `equal`, `assigned`. Fully custom rules would be more flexible and significantly harder to test. — [issue #10](https://github.com/ShaneRich5/payup/issues/10)
+**Can a `BillItemSplit` intentionally exceed the item's total?**
+E.g. someone covering part of a friend's share. Today the application doesn't yet validate the sum of a bill item's splits against its `total_cents` at all — this needs both a decision and enforcement. — [issue #9](https://github.com/ShaneRich5/payup/issues/9)
 
 **Is there production data to migrate?**
 Unknown whether the live app has real users. Determines whether this is a clean slate or a migration, and whether a data export / account deletion path is needed for privacy hygiene.
@@ -74,5 +87,10 @@ Or move the relaunch to a fresh deployment target.
 **How far to design for the Merchant use case up front?**
 The long-term business angle (one shareable link/QR replacing a wall of provider QR codes) is structurally similar to consumer splits. The question is how much to build toward it now versus keeping v1 strictly consumer-focused without painting into a corner. — [issue #17](https://github.com/ShaneRich5/payup/issues/17)
 
-**What does a discount that exceeds someone's share do?**
-If allocation would push a participant below zero, does the excess redistribute across others, or is it dropped? Needs an explicit answer before discounts ship. — [`split-math.md`](split-math.md)
+**Do payment requests expire by default, and what does an expired/cancelled link show?**
+— [issue #25](https://github.com/ShaneRich5/payup/issues/25)
+
+**Who can be the payee on a request?**
+Today it would always be the bill's owner, but one person often covers drinks while another covers food. — [issue #25](https://github.com/ShaneRich5/payup/issues/25)
+
+**Are payment methods purely self-reported, or does Payup verify any of them against the provider?**

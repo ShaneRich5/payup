@@ -1,41 +1,91 @@
 # Data model
 
-Payup is **receipt-centric, not a ledger**. It never stores a running balance between two users. A bill produces a computed share per participant, and payments are recorded as immutable proof. If you find yourself adding a `balance` column, stop and reconsider.
+This follows the design worked out in earlier planning (recovered from old notes and reconciled against the current migrations — see [`decisions.md`](decisions.md) for why it replaced the first pass at this schema).
 
-Every entity in the bill domain uses a **ULID primary key**, because these ids travel in URLs and shared links. `users` keeps its auto-incrementing key — it is never addressed by id in a URL, and Fortify, passkeys, and sessions all hang off it. See [`decisions.md`](decisions.md).
+**Bills are aggregate-oriented.** A `Bill` owns its items and stores its own finalized totals (`subtotal_cents`, `tax_cents`, `tip_cents`, `total_cents`) rather than deriving them on every read. The totals are recalculated and re-saved on every write, so a bill's own columns are always the current, authoritative amount — there is no separate "recompute on render" step.
+
+**People are reusable, not per-bill.** A `Recipient` belongs to the user who owns the address book, not to any one bill. The same "Alex" is reused across every bill that user creates, via a pivot (`bill_recipient`). See [`decisions.md`](decisions.md) for why this replaced a per-bill `Participant` row.
+
+**Every table uses a ULID primary key**, including `users`. Bill-domain ids travel in URLs and shared links, so this is a real privacy requirement there; for `users` it's a consistency choice, since no user id is ever exposed in a URL. See [`decisions.md`](decisions.md).
 
 ## ERD
 
 ```mermaid
 erDiagram
+    USER ||--o{ BILL : owns
+    USER ||--o{ RECIPIENT : owns
     USER ||--o{ PAYMENT_METHOD : "can receive money via"
-    USER ||--o{ BILL : organizes
-    USER ||--o{ PARTICIPANT : "may be linked to"
 
-    BILL ||--o{ LINE_ITEM : contains
-    BILL ||--o{ ADJUSTMENT : has
-    BILL ||--o{ PARTICIPANT : includes
-    BILL ||--o{ SPLIT : "computes into"
+    BILL ||--o{ BILL_ITEM : contains
+    BILL }o--o{ RECIPIENT : "is split between"
 
-    LINE_ITEM ||--o{ LINE_ITEM_ASSIGNMENT : "is claimed via"
-    PARTICIPANT ||--o{ LINE_ITEM_ASSIGNMENT : claims
-    PARTICIPANT ||--|| SPLIT : "owes"
-    ADJUSTMENT ||--o{ PARTICIPANT : "may target"
+    BILL_ITEM ||--o{ BILL_ITEM_MODIFIER : has
+    BILL_ITEM ||--o{ BILL_ITEM_SPLIT : "is assigned via"
+    RECIPIENT ||--o{ BILL_ITEM_SPLIT : "is assigned"
 
-    SPLIT ||--o{ RECEIPT : "is settled by"
-    PAYMENT_METHOD ||--o{ RECEIPT : "was paid via"
+    BILL ||--o{ PAYMENT_REQUEST : generates
+    RECIPIENT ||--o{ PAYMENT_REQUEST : receives
+    USER ||--o{ PAYMENT_REQUEST : owns
+
+    PAYMENT_REQUEST ||--o{ PAYMENT_REQUEST_REMINDER : has
+    PAYMENT_REQUEST ||--o{ PAYMENT_REQUEST_EVENT : records
+    PAYMENT_REQUEST_REMINDER ||--o{ PAYMENT_REQUEST_EVENT : produces
 
     USER {
-        id id PK
+        ulid id PK
         string name
         string email UK
         string password
         timestamp email_verified_at
     }
 
+    BILL {
+        ulid id PK
+        ulid owner_id FK
+        string title
+        date occurred_on
+        string currency
+        int subtotal_cents "stored, recalculated on write"
+        int tax_cents
+        int tip_cents
+        int total_cents "stored, recalculated on write"
+        string receipt_path "nullable, the scanned photo"
+    }
+
+    BILL_ITEM {
+        ulid id PK
+        ulid bill_id FK
+        string description
+        int quantity
+        int unit_price_cents
+        int total_cents
+    }
+
+    BILL_ITEM_MODIFIER {
+        ulid id PK
+        ulid bill_item_id FK
+        string description "e.g. extra cheese"
+        int amount_cents
+    }
+
+    RECIPIENT {
+        ulid id PK
+        ulid owner_id FK
+        string name
+        string email "nullable"
+        string phone "nullable"
+    }
+
+    BILL_ITEM_SPLIT {
+        ulid id PK
+        ulid bill_item_id FK
+        ulid recipient_id FK
+        int amount_cents "explicit, resolved amount"
+    }
+
     PAYMENT_METHOD {
         ulid id PK
-        id user_id FK
+        ulid user_id FK
         string provider "venmo, paypal, cashapp, zelle"
         string handle "public handle or link, never a credential"
         string label
@@ -43,67 +93,39 @@ erDiagram
         bool is_default
     }
 
-    BILL {
+    PAYMENT_REQUEST {
         ulid id PK
-        id organizer_user_id FK
-        string merchant_name "free text for now"
-        date occurred_on
+        ulid bill_id FK
+        ulid recipient_id FK "who is being asked"
+        ulid owner_id FK "who collects"
+        string token UK "high-entropy, not the id"
+        int amount_cents "frozen when sent"
         string currency
-        string split_mode "equal, itemized, mixed"
-        string receipt_image_path "nullable"
-        timestamp finalized_at "nullable"
+        string status "pending, sent, viewed, partially_paid, paid, cancelled, expired"
+        string payment_method "nullable, how they said they paid"
+        timestamp sent_at
+        timestamp viewed_at "nullable"
+        timestamp paid_at "nullable"
     }
 
-    LINE_ITEM {
+    PAYMENT_REQUEST_REMINDER {
         ulid id PK
-        ulid bill_id FK
-        string name
-        int quantity
-        int unit_price_cents
-        string source "ocr, manual"
+        ulid payment_request_id FK
+        string channel "sms, email"
+        string status
+        string external_id "nullable, the provider's message id"
+        timestamp sent_at
+        timestamp delivered_at "nullable"
     }
 
-    ADJUSTMENT {
+    PAYMENT_REQUEST_EVENT {
         ulid id PK
-        ulid bill_id FK
-        string type "tax, tip, discount, service_charge"
-        int amount_cents "negative for discounts"
-        string allocation_strategy "proportional, equal, assigned"
-    }
-
-    PARTICIPANT {
-        ulid id PK
-        ulid bill_id FK
-        id user_id FK "nullable, set when they have an account"
-        string display_name "always set"
-    }
-
-    LINE_ITEM_ASSIGNMENT {
-        ulid id PK
-        ulid line_item_id FK
-        ulid participant_id FK
-        int shares "for splitting one item across people"
-    }
-
-    SPLIT {
-        ulid id PK
-        ulid bill_id FK
-        ulid participant_id FK
-        int items_subtotal_cents
-        int adjustments_cents
-        int total_owed_cents
-        timestamp computed_at
-    }
-
-    RECEIPT {
-        ulid id PK
-        ulid split_id FK
-        ulid payer_participant_id FK
-        id payee_user_id FK
-        ulid payment_method_id FK "how they paid"
-        int amount_cents
-        string confirmation_reference "nullable"
-        timestamp paid_at
+        ulid payment_request_id FK
+        ulid reminder_id FK "nullable"
+        string type "created, sent, viewed, reminder_sent, marked_paid, cancelled, ..."
+        string ip_address "nullable"
+        string user_agent "nullable"
+        json metadata "nullable"
     }
 ```
 
@@ -111,75 +133,92 @@ erDiagram
 
 ### User
 
-An account holder. Organizes bills, owns payment methods, and can be linked to participants across bills.
-
-### PaymentMethod
-
-A user's info for **receiving** money — provider plus a public handle or link, a display label, ordering, and a default flag. A user can have many.
-
-This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only participants of a bill may see the payee's methods.
+An account holder. Owns bills, owns a reusable address book of recipients, and owns payment methods.
 
 ### Bill
 
-A split event. Holds the receipt image (if scanned), merchant name (free text for now), date, currency, the organizer, and the split mode.
+The central aggregate for a split. Holds the receipt photo (if scanned), a title, date, currency, and the finalized money columns.
 
-The subtotal is **not** a column — it is summed from the line items on read. Storing it would give two sources of truth for the same number and invite drift the moment an item is edited.
+**Totals are stored, not derived.** `subtotal_cents` and `total_cents` are real columns, recalculated and saved by `Bill::recalculateTotals()` on every write that touches items, tax, or tip. This differs from the first pass at this schema, which derived the subtotal on every read — see [`decisions.md`](decisions.md) for why stored totals won out. Every write path that touches items must call `recalculateTotals()` before saving, or the bill's own columns silently disagree with its items.
 
-Implemented so far: organizer, merchant name, date, currency. `split_mode` arrives with the split modes, `receipt_image_path` with OCR, and `finalized_at` with the shared split view.
+`receipt_path` is a nullable path to the scanned photo, not a separate table. A bill has one receipt image; there is no versioning or receipt history in the MVP. This name is scoped to the photo. It is a different thing from a payment receipt, which this schema does not have as a separate entity — see PaymentRequest below.
 
-### LineItem
+### BillItem
 
-One item on a bill — name, quantity, unit price. Created by OCR or entered manually. `source` records which, for debugging OCR quality, **not** to restrict editing: every item is freely editable regardless of source. There is no per-item confidence score in the MVP.
+One item on a bill — description, quantity, unit price, and a stored `total_cents` (`quantity * unit_price_cents`). Created by OCR or entered manually.
 
-`source` is not a column yet — it only carries information once OCR exists, so it lands with [issue #6](https://github.com/ShaneRich5/payup/issues/6).
+### BillItemModifier
 
-### Adjustment
+_(Not yet built.)_ An addition or adjustment to one specific item — extra cheese, a size upgrade, an item-specific discount. Modeled separately from `BillItem` rather than as nullable columns on it, because different modifiers need different shapes and a bill item shouldn't carry columns that are empty for every item without one.
 
-Tax, tip, discount, or service charge on a bill, with an allocation strategy:
+This replaces the earlier, more general `Adjustment` entity, which modeled tax/tip/discount at the bill level with a configurable allocation strategy (proportional / equal / assigned). Tax and tip turned out not to need that: they're already stored directly on `Bill` as flat amounts entered once, not allocated per person. A discount or upcharge that belongs to one person's order is a modifier on their item, not a bill-level rule — so the generic allocation-strategy machinery was dropped in favor of this narrower, item-scoped shape. See [issue #10](https://github.com/ShaneRich5/payup/issues/10).
 
-- `proportional` — allocated in proportion to each participant's item subtotal (the usual case for tax and tip)
-- `equal` — divided evenly across all participants
-- `assigned` — applied only to specific participants
+### Recipient
 
-Discounts are stored as negative `amount_cents` so allocation logic never needs to branch on sign.
+Someone who may owe money on a bill. **Deliberately not a `User`** — a recipient never needs to register, confirm a password, or manage a login. `Recipient` belongs to the `User` who created it (`owner_id`) and is reused across that owner's bills.
 
-### Participant
+Recipients are looked up by name when added to a bill: if the owner already has a "Alex", that row is reused rather than duplicated (`firstOrCreate` on `owner_id` + `name`). Adding the same name to the same bill twice is rejected; the same name across two different bills is exactly the point.
 
-A person included in a bill's split. Guests are first-class — a bill must work when nobody else has an account.
+Removing a recipient from a bill detaches the pivot row — it does **not** delete the `Recipient`. They stay in the owner's address book for the next bill. Deleting the owning `User` cascades and removes their recipients, since an address book with no owner is meaningless.
 
-`display_name` is **always** set, even when `user_id` points at an account. Reading a name never needs a join, and deleting an account (`user_id` becomes null) leaves the bill's history readable instead of anonymous.
+This directly replaces the earlier `Participant` model, where a fresh row was created per bill and the same person had to be re-typed every time. See [`decisions.md`](decisions.md) and the now-closed [issue #24](https://github.com/ShaneRich5/payup/issues/24).
 
-A name must be unique within a bill, enforced by both a validation rule and a unique index, so a split can never contain two indistinguishable people. Names are trimmed before validation so " Alex " cannot slip past the check and then collide with the index.
+### bill_recipient (pivot)
 
-The organizer is added as a participant when a bill is created, linked to their account. They can be removed if they only picked up the cheque.
+Who is splitting a bill, before any item has been assigned to them — a bill's guest list. A plain `belongsToMany` pivot with no extra columns and no ULID primary key of its own (pivots don't need one; `attach()`/`detach()` operate on the compound key).
 
-Adding someone by email, and letting a guest claim their own row later, are not built. Only the organizer is ever linked to a `User` today.
+### BillItemSplit
 
-A participant is per-bill and stays that way — item assignments, splits, and receipts all reference a person _on a specific bill_. Making the same people reusable across bills means adding a `contacts` layer above this, not a pivot beneath it. See [issue #24](https://github.com/ShaneRich5/payup/issues/24).
+_(Not yet built.)_ The amount of one `BillItem` assigned to one `Recipient`, stored as an **explicit, resolved `amount_cents`** rather than a percentage or a share count.
 
-### LineItemAssignment
+This replaces the earlier `LineItemAssignment` design, which stored `shares` (e.g. "2 of 3 shares to this person") and re-derived the actual amount on every read. Storing the resolved amount instead means:
 
-Links a line item to a participant, so a shared appetizer can be split across a subset of the group. `shares` allows uneven splits of one item (one person takes 2 shares of 3).
+- Rounding is resolved once, when the split is made, not recomputed on every render.
+- The result is auditable — the number in the database is the number that was actually agreed to.
+- Historical splits never silently change if the rounding algorithm is later adjusted.
 
-### Split
+The application should validate that the sum of a `BillItem`'s splits does not exceed its `total_cents`, unless over-allocation is intentionally supported later (e.g. someone covering a friend's share). See [issue #9](https://github.com/ShaneRich5/payup/issues/9).
 
-A participant's computed total for a bill: their assigned items plus their share of adjustments. **Derived and point-in-time**, not a mutable balance — it is recomputed when the bill changes and frozen once the bill is finalized.
+### PaymentMethod
 
-### Receipt
+_(Not yet built.)_ A user's info for **receiving** money — provider plus a public handle or link, a display label, ordering, and a default flag. A user can have many.
 
-Proof a split was actually paid: payer, payee, amount, which payment method was used, timestamp, and an optional confirmation reference.
+This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only recipients on a bill may see the owner's payment methods for that bill.
 
-**Immutable once recorded.** A correction is a new receipt, never an edit. A split may have multiple receipts (partial payments, or a correcting entry).
+This is the one entity this schema keeps that the earlier reconstructed notes didn't have — those stored a single `payment_method` string directly on each payment request. A dedicated table lets one owner list every provider they accept once, rather than re-entering "Venmo: @shane" on every request they send. See [issue #11](https://github.com/ShaneRich5/payup/issues/11).
+
+### PaymentRequest
+
+_(Not yet built.)_ A tracked ask: "you owe this much for this bill, here is how to pay me." One per recipient, created when the bill's owner sends it.
+
+**The amount is frozen when the request is sent**, copied from that recipient's share at that moment. If the owner corrects the bill afterwards, what someone was already asked for does not silently change underneath them — a stale request is cancelled and reissued, not edited.
+
+**`token` is a separate high-entropy value, not the row's id.** The request is opened by people with no account, so the link is the only thing protecting the page. ULIDs are time-ordered, which makes two requests created moments apart similar enough to be worth guessing at — fine behind auth, not fine for a public link.
+
+**There is no separate payments/receipts table.** Whether a request has been paid is tracked directly on `status` (`pending` → `sent` → `viewed` → `partially_paid` / `paid`, or `cancelled` / `expired`), with `payment_method` recording how the recipient says they paid. A dedicated payments ledger is deferred until Payup actually processes a payment (Stripe, ACH, a provider transaction id, refunds) — until then it would model a workflow the app doesn't have. This is a deliberate simplification from an earlier pass at this schema that introduced an immutable `Receipt` entity before there was a payment provider to justify it. See [`decisions.md`](decisions.md).
+
+A request always belongs to a bill today. The eventual merchant case (a business asking for money with no bill behind it) is the same entity with a nullable `bill_id`. See [issue #17](https://github.com/ShaneRich5/payup/issues/17).
+
+Specced further in [issue #25](https://github.com/ShaneRich5/payup/issues/25).
+
+### PaymentRequestReminder
+
+_(Not yet built.)_ One attempt to notify a recipient about a request — which channel (`sms` or `email`), whether it sent, whether delivery was confirmed, and the provider's message id. A request may have many, since reminders repeat over time; each reminder covers exactly one channel rather than bundling several into one record.
+
+### PaymentRequestEvent
+
+_(Not yet built.)_ A single unified activity log for a payment request — `created`, `sent`, `viewed`, `reminder_sent`, `marked_paid`, `cancelled`, and so on — rather than a separate table per event type. `metadata` (JSON) carries whatever a given event type needs (IP, user agent, provider payload) without a schema change every time a new event is added. This table is for analytics and audit history; the request's current, efficiently queryable status stays on `PaymentRequest.status`.
 
 ### Merchant (future)
 
-A business account, structurally similar to `User`, with its own payment methods and a single shareable public link/QR exposing all of them at once. Not in the MVP, but the schema should not have to be rewritten to add it. See [issue #17](https://github.com/ShaneRich5/payup/issues/17).
+A business account, structurally similar to `User`, with its own payment methods and a single shareable public link/QR exposing all of them at once. Not in the MVP. See [issue #17](https://github.com/ShaneRich5/payup/issues/17).
 
 ## Open questions
 
-- Can a guest participant later "claim" themselves and link to a real account? What happens to the receipts recorded against them?
+- How does tax/tip get divided among recipients when a payment request is generated? Today `tax_cents`/`tip_cents` live on the bill as flat totals; nothing yet allocates a share of them to each recipient's request amount. Needs an answer before [#25](https://github.com/ShaneRich5/payup/issues/25) can compute `amount_cents`.
+- Can `BillItemSplit` rows ever exceed a bill item's `total_cents` on purpose (e.g. someone covering part of a friend's share), or should that always be rejected?
+- Do payment requests expire by default, and what should a payer see when they open an expired or cancelled link?
+- Who can be the payee on a request — always the bill's owner, or could different recipients pay different people on the same bill?
 - Are payment methods purely self-reported, or does Payup verify any of them against the provider?
-- Should adjustment allocation stay a fixed set of three strategies, or become fully custom per adjustment?
-- Should people be reusable across bills via a `contacts` layer, and does a contact carry a phone number for payment requests? — [issue #24](https://github.com/ShaneRich5/payup/issues/24)
 
 Tracked in [`decisions.md`](decisions.md).

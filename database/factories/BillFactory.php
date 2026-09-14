@@ -17,10 +17,14 @@ class BillFactory extends Factory
     public function definition(): array
     {
         return [
-            'organizer_user_id' => User::factory(),
-            'merchant_name' => fake()->company(),
+            'owner_id' => User::factory(),
+            'title' => fake()->company(),
             'occurred_on' => fake()->dateTimeBetween('-1 month')->format('Y-m-d'),
             'currency' => 'USD',
+            'subtotal_cents' => 0,
+            'tax_cents' => 0,
+            'tip_cents' => 0,
+            'total_cents' => 0,
         ];
     }
 }

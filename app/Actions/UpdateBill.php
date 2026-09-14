@@ -2,32 +2,37 @@
 
 namespace App\Actions;
 
-use App\Concerns\MapsLineItemInput;
+use App\Concerns\MapsBillItemInput;
 use App\Models\Bill;
 use Illuminate\Support\Facades\DB;
 
 class UpdateBill
 {
-    use MapsLineItemInput;
+    use MapsBillItemInput;
 
     /**
-     * Line items are replaced wholesale rather than matched up by id. Nothing
-     * references a line item yet, so there is no identity worth preserving, and
+     * Items are replaced wholesale rather than matched up by id. Nothing
+     * references a bill item yet, so there is no identity worth preserving, and
      * accepting ids from the client would mean guarding against ids belonging to
-     * someone else's bill. Revisit when item assignments land.
+     * someone else's bill. Revisit when item splits land.
      *
-     * @param  array{merchant_name: string, occurred_on: string, line_items: array<int, array{name: string, quantity: int, unit_price: string}>}  $data
+     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string}>}  $data
      */
     public function handle(Bill $bill, array $data): Bill
     {
         return DB::transaction(function () use ($bill, $data): Bill {
             $bill->update([
-                'merchant_name' => $data['merchant_name'],
+                'title' => $data['title'],
                 'occurred_on' => $data['occurred_on'],
+                'tax_cents' => $this->toCents($data['tax']),
+                'tip_cents' => $this->toCents($data['tip']),
             ]);
 
-            $bill->lineItems()->delete();
-            $bill->lineItems()->createMany($this->lineItemAttributes($data['line_items']));
+            $bill->items()->delete();
+            $bill->items()->createMany($this->billItemAttributes($data['items']));
+
+            $bill->recalculateTotals();
+            $bill->save();
 
             return $bill->refresh();
         });

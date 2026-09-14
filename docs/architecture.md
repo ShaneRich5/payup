@@ -53,8 +53,8 @@ OCR output is always treated as a _suggestion_. It flows into the editable line-
 
 Two rules the whole app depends on:
 
-1. **Payment methods are visible only to participants of a bill.** A payment method is a public handle, but publishing the full set of someone's handles to strangers is still a leak.
-2. **A finalized bill is closed.** Items, assignments, and adjustments stop being editable once the bill is finalized, because splits have been shared and people have started paying against them.
+1. **Payment methods are visible only to recipients on a bill.** A payment method is a public handle, but publishing the full set of someone's handles to strangers is still a leak.
+2. **A bill with sent payment requests is closed.** Items and splits stop being editable once requests have gone out, because people have started paying against amounts that were already frozen.
 
 Both belong in policies, not in controller conditionals.
 

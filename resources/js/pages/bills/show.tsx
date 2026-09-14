@@ -8,32 +8,35 @@ import { Label } from '@/components/ui/label';
 import { formatMoney } from '@/lib/utils';
 import { edit } from '@/routes/bills';
 import {
-    destroy as removeParticipant,
-    store as addParticipant,
-} from '@/routes/bills/participants';
+    destroy as removeRecipient,
+    store as addRecipient,
+} from '@/routes/bills/recipients';
 
-type BillLineItem = {
+type BillItem = {
     id: string;
-    name: string;
+    description: string;
     quantity: number;
     unit_price_cents: number;
     total_cents: number;
 };
 
-type BillParticipant = {
+type BillRecipient = {
     id: string;
-    display_name: string;
-    is_guest: boolean;
+    name: string;
+    is_reachable: boolean;
 };
 
 type BillDetail = {
     id: string;
-    merchant_name: string;
+    title: string;
     occurred_on: string;
     currency: string;
     subtotal_cents: number;
-    line_items: BillLineItem[];
-    participants: BillParticipant[];
+    tax_cents: number;
+    tip_cents: number;
+    total_cents: number;
+    items: BillItem[];
+    recipients: BillRecipient[];
 };
 
 // Built from the parts rather than `new Date(iso)`, which reads a date-only
@@ -51,11 +54,11 @@ function formatDate(iso: string): string {
 export default function ShowBill({ bill }: { bill: BillDetail }) {
     return (
         <>
-            <Head title={bill.merchant_name} />
+            <Head title={bill.title} />
 
             <div className="flex items-start justify-between gap-4">
                 <Heading
-                    title={bill.merchant_name}
+                    title={bill.title}
                     description={formatDate(bill.occurred_on)}
                 />
                 <Button asChild size="sm" variant="outline">
@@ -67,65 +70,88 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
             </div>
 
             <ul className="divide-border divide-y">
-                {bill.line_items.map((lineItem) => (
+                {bill.items.map((item) => (
                     <li
-                        key={lineItem.id}
+                        key={item.id}
                         className="flex items-baseline justify-between gap-4 py-3"
                     >
                         <div className="min-w-0">
-                            <p className="truncate">{lineItem.name}</p>
-                            {lineItem.quantity > 1 && (
+                            <p className="truncate">{item.description}</p>
+                            {item.quantity > 1 && (
                                 <p className="text-muted-foreground text-sm tabular-nums">
-                                    {lineItem.quantity} ×{' '}
+                                    {item.quantity} ×{' '}
                                     {formatMoney(
-                                        lineItem.unit_price_cents,
+                                        item.unit_price_cents,
                                         bill.currency,
                                     )}
                                 </p>
                             )}
                         </div>
                         <span className="shrink-0 tabular-nums">
-                            {formatMoney(lineItem.total_cents, bill.currency)}
+                            {formatMoney(item.total_cents, bill.currency)}
                         </span>
                     </li>
                 ))}
             </ul>
 
-            <div className="mt-4 flex items-baseline justify-between gap-4 font-medium">
-                <span>Subtotal</span>
-                <span className="tabular-nums">
-                    {formatMoney(bill.subtotal_cents, bill.currency)}
-                </span>
-            </div>
+            <dl className="border-border mt-4 space-y-2 border-t pt-4 text-sm">
+                <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted-foreground">Subtotal</dt>
+                    <dd className="tabular-nums">
+                        {formatMoney(bill.subtotal_cents, bill.currency)}
+                    </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted-foreground">Tax</dt>
+                    <dd className="tabular-nums">
+                        {formatMoney(bill.tax_cents, bill.currency)}
+                    </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted-foreground">Tip</dt>
+                    <dd className="tabular-nums">
+                        {formatMoney(bill.tip_cents, bill.currency)}
+                    </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4 text-base font-medium">
+                    <dt>Total</dt>
+                    <dd className="tabular-nums">
+                        {formatMoney(bill.total_cents, bill.currency)}
+                    </dd>
+                </div>
+            </dl>
 
             <section className="mt-10 space-y-4">
                 <div>
                     <h2 className="text-base font-medium">Splitting between</h2>
                     <p className="text-muted-foreground text-sm">
-                        Add everyone who was at the table. Guests do not need an
-                        account.
+                        People you add here are saved, so you can reuse them on
+                        your next bill.
                     </p>
                 </div>
 
-                {bill.participants.length === 0 ? (
+                {bill.recipients.length === 0 ? (
                     <p className="text-muted-foreground text-sm">
                         Nobody on this bill yet.
                     </p>
                 ) : (
                     <ul className="flex flex-wrap gap-2">
-                        {bill.participants.map((participant) => (
-                            <li key={participant.id}>
+                        {bill.recipients.map((recipient) => (
+                            <li key={recipient.id}>
                                 <span className="bg-muted flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-sm">
-                                    {participant.display_name}
-                                    {!participant.is_guest && (
-                                        <span className="text-muted-foreground text-xs">
-                                            (you)
+                                    {recipient.name}
+                                    {!recipient.is_reachable && (
+                                        <span
+                                            className="text-muted-foreground text-xs"
+                                            title="No email or phone saved"
+                                        >
+                                            (link only)
                                         </span>
                                     )}
                                     <Link
-                                        href={removeParticipant([
+                                        href={removeRecipient([
                                             bill.id,
-                                            participant.id,
+                                            recipient.id,
                                         ])}
                                         as="button"
                                         preserveScroll
@@ -133,7 +159,8 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
                                     >
                                         <X className="size-3.5" />
                                         <span className="sr-only">
-                                            Remove {participant.display_name}
+                                            Remove {recipient.name} from this
+                                            bill
                                         </span>
                                     </Link>
                                 </span>
@@ -143,27 +170,36 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
                 )}
 
                 <Form
-                    {...addParticipant.form(bill.id)}
+                    {...addRecipient.form(bill.id)}
                     options={{ preserveScroll: true }}
                     resetOnSuccess
-                    className="flex max-w-sm items-start gap-2"
+                    className="grid max-w-lg gap-2 sm:grid-cols-[1fr_1fr_auto]"
                 >
                     {({ processing, errors }) => (
                         <>
-                            <div className="grid flex-1 gap-1">
-                                <Label
-                                    htmlFor="display_name"
-                                    className="sr-only"
-                                >
+                            <div className="grid gap-1">
+                                <Label htmlFor="name" className="sr-only">
                                     Name
                                 </Label>
                                 <Input
-                                    id="display_name"
-                                    name="display_name"
+                                    id="name"
+                                    name="name"
                                     placeholder="Add someone"
                                     required
                                 />
-                                <InputError message={errors.display_name} />
+                                <InputError message={errors.name} />
+                            </div>
+                            <div className="grid gap-1">
+                                <Label htmlFor="phone" className="sr-only">
+                                    Phone
+                                </Label>
+                                <Input
+                                    id="phone"
+                                    name="phone"
+                                    type="tel"
+                                    placeholder="Phone (optional)"
+                                />
+                                <InputError message={errors.phone} />
                             </div>
                             <Button
                                 type="submit"

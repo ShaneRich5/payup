@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { BillForm, blankLineItem, todayIso } from '@/components/bill-form';
+import { BillForm, blankBillItem, todayIso } from '@/components/bill-form';
 import Heading from '@/components/heading';
 import { store } from '@/routes/bills';
 
@@ -17,9 +17,11 @@ export default function CreateBill() {
                 action={store()}
                 submitLabel="Save bill"
                 initialValues={{
-                    merchant_name: '',
+                    title: '',
                     occurred_on: todayIso(),
-                    line_items: [blankLineItem()],
+                    tax: '',
+                    tip: '',
+                    items: [blankBillItem()],
                 }}
             />
         </>

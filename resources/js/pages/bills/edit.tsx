@@ -9,20 +9,22 @@ type EditableBill = BillFormValues & { id: string };
 export default function EditBill({ bill }: { bill: EditableBill }) {
     return (
         <>
-            <Head title={`Edit ${bill.merchant_name}`} />
+            <Head title={`Edit ${bill.title}`} />
 
             <Heading
                 title="Edit bill"
-                description="Correct the merchant, the date, or any of the items."
+                description="Correct the name, the date, the items, or the tax and tip."
             />
 
             <BillForm
                 action={update(bill.id)}
                 submitLabel="Save changes"
                 initialValues={{
-                    merchant_name: bill.merchant_name,
+                    title: bill.title,
                     occurred_on: bill.occurred_on,
-                    line_items: bill.line_items,
+                    tax: bill.tax,
+                    tip: bill.tip,
+                    items: bill.items,
                 }}
             />
         </>

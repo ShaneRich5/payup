@@ -16,6 +16,18 @@ class BillRequest extends FormRequest
     }
 
     /**
+     * Tax and tip are optional on the form but always stored, so default them
+     * before validation rather than making every rule and cast nullable.
+     */
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'tax' => $this->filled('tax') ? $this->input('tax') : '0',
+            'tip' => $this->filled('tip') ? $this->input('tip') : '0',
+        ]);
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -23,39 +35,43 @@ class BillRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'merchant_name' => ['required', 'string', 'max:255'],
+            'title' => ['required', 'string', 'max:255'],
             'occurred_on' => ['required', 'date', 'before_or_equal:today'],
-            'line_items' => ['required', 'array', 'min:1', 'max:100'],
-            'line_items.*.name' => ['required', 'string', 'max:255'],
-            'line_items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
-            'line_items.*.unit_price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
+            'tax' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
+            'tip' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.description' => ['required', 'string', 'max:255'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'items.*.unit_price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
         ];
     }
 
     /**
-     * The validated payload, narrowed to the shape CreateBill accepts.
+     * The validated payload, narrowed to the shape the bill actions accept.
      *
-     * @return array{merchant_name: string, occurred_on: string, line_items: array<int, array{name: string, quantity: int, unit_price: string}>}
+     * @return array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string}>}
      */
     public function billData(): array
     {
-        $validated = $this->validated('line_items');
+        $validated = $this->validated('items');
         $count = is_array($validated) ? count($validated) : 0;
 
-        $lineItems = [];
+        $items = [];
 
         for ($index = 0; $index < $count; $index++) {
-            $lineItems[] = [
-                'name' => $this->string("line_items.{$index}.name")->toString(),
-                'quantity' => $this->integer("line_items.{$index}.quantity"),
-                'unit_price' => $this->string("line_items.{$index}.unit_price")->toString(),
+            $items[] = [
+                'description' => $this->string("items.{$index}.description")->toString(),
+                'quantity' => $this->integer("items.{$index}.quantity"),
+                'unit_price' => $this->string("items.{$index}.unit_price")->toString(),
             ];
         }
 
         return [
-            'merchant_name' => $this->string('merchant_name')->toString(),
+            'title' => $this->string('title')->toString(),
             'occurred_on' => $this->string('occurred_on')->toString(),
-            'line_items' => $lineItems,
+            'tax' => $this->string('tax')->toString(),
+            'tip' => $this->string('tip')->toString(),
+            'items' => $items,
         ];
     }
 
@@ -65,12 +81,12 @@ class BillRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'merchant_name' => 'merchant name',
+            'title' => 'name',
             'occurred_on' => 'date',
-            'line_items' => 'items',
-            'line_items.*.name' => 'item name',
-            'line_items.*.quantity' => 'quantity',
-            'line_items.*.unit_price' => 'price',
+            'items' => 'items',
+            'items.*.description' => 'item name',
+            'items.*.quantity' => 'quantity',
+            'items.*.unit_price' => 'price',
         ];
     }
 }

@@ -9,23 +9,29 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
  * @property string $id
- * @property int $organizer_user_id
- * @property string $merchant_name
+ * @property string $owner_id
+ * @property string $title
  * @property Carbon $occurred_on
  * @property string $currency
+ * @property int $subtotal_cents
+ * @property int $tax_cents
+ * @property int $tip_cents
+ * @property int $total_cents
+ * @property string|null $receipt_path
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read Collection<int, LineItem> $lineItems
- * @property-read Collection<int, Participant> $participants
- * @property-read int|null $participants_count
- * @property-read User $organizer
+ * @property-read Collection<int, BillItem> $items
+ * @property-read Collection<int, Recipient> $recipients
+ * @property-read int|null $recipients_count
+ * @property-read User $owner
  */
-#[Fillable(['merchant_name', 'occurred_on', 'currency'])]
+#[Fillable(['title', 'occurred_on', 'currency', 'tax_cents', 'tip_cents', 'receipt_path'])]
 class Bill extends Model
 {
     /** @use HasFactory<BillFactory> */
@@ -34,33 +40,41 @@ class Bill extends Model
     /**
      * @return BelongsTo<User, $this>
      */
-    public function organizer(): BelongsTo
+    public function owner(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'organizer_user_id');
+        return $this->belongsTo(User::class, 'owner_id');
     }
 
     /**
-     * @return HasMany<LineItem, $this>
+     * @return HasMany<BillItem, $this>
      */
-    public function lineItems(): HasMany
+    public function items(): HasMany
     {
-        return $this->hasMany(LineItem::class);
+        return $this->hasMany(BillItem::class);
     }
 
     /**
-     * @return HasMany<Participant, $this>
+     * Who is splitting this bill. Recipients are reusable across bills, so this
+     * is a pivot rather than rows owned by the bill.
+     *
+     * @return BelongsToMany<Recipient, $this>
      */
-    public function participants(): HasMany
+    public function recipients(): BelongsToMany
     {
-        return $this->hasMany(Participant::class);
+        return $this->belongsToMany(Recipient::class)->withTimestamps();
     }
 
     /**
-     * Derived from the line items rather than stored, so the two can never drift.
+     * Recalculate the stored money columns from the current items. Totals are
+     * stored rather than derived so a finalized bill keeps the figures it was
+     * sent with, but that means every write path has to come back through here.
      */
-    public function subtotalCents(): int
+    public function recalculateTotals(): void
     {
-        return $this->lineItems->sum(fn (LineItem $lineItem): int => $lineItem->totalCents());
+        $subtotal = $this->items()->sum('total_cents');
+
+        $this->subtotal_cents = (int) $subtotal;
+        $this->total_cents = (int) $subtotal + $this->tax_cents + $this->tip_cents;
     }
 
     /**
@@ -70,6 +84,10 @@ class Bill extends Model
     {
         return [
             'occurred_on' => 'date',
+            'subtotal_cents' => 'integer',
+            'tax_cents' => 'integer',
+            'tip_cents' => 'integer',
+            'total_cents' => 'integer',
         ];
     }
 }

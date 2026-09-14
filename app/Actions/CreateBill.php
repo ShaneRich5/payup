@@ -2,34 +2,32 @@
 
 namespace App\Actions;
 
-use App\Concerns\MapsLineItemInput;
+use App\Concerns\MapsBillItemInput;
 use App\Models\Bill;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class CreateBill
 {
-    use MapsLineItemInput;
+    use MapsBillItemInput;
 
     /**
-     * @param  array{merchant_name: string, occurred_on: string, line_items: array<int, array{name: string, quantity: int, unit_price: string}>}  $data
+     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string}>}  $data
      */
-    public function handle(User $organizer, array $data): Bill
+    public function handle(User $owner, array $data): Bill
     {
-        return DB::transaction(function () use ($organizer, $data): Bill {
-            $bill = $organizer->bills()->create([
-                'merchant_name' => $data['merchant_name'],
+        return DB::transaction(function () use ($owner, $data): Bill {
+            $bill = $owner->bills()->create([
+                'title' => $data['title'],
                 'occurred_on' => $data['occurred_on'],
+                'tax_cents' => $this->toCents($data['tax']),
+                'tip_cents' => $this->toCents($data['tip']),
             ]);
 
-            $bill->lineItems()->createMany($this->lineItemAttributes($data['line_items']));
+            $bill->items()->createMany($this->billItemAttributes($data['items']));
 
-            // The organizer was almost certainly at the table. They can be removed
-            // if they only picked up the cheque.
-            $bill->participants()->create([
-                'user_id' => $organizer->id,
-                'display_name' => $organizer->name,
-            ]);
+            $bill->recalculateTotals();
+            $bill->save();
 
             return $bill;
         });

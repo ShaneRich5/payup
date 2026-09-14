@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use Database\Factories\LineItemFactory;
+use Database\Factories\BillItemFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,17 +13,18 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $id
  * @property string $bill_id
- * @property string $name
+ * @property string $description
  * @property int $quantity
  * @property int $unit_price_cents
+ * @property int $total_cents
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Bill $bill
  */
-#[Fillable(['name', 'quantity', 'unit_price_cents'])]
-class LineItem extends Model
+#[Fillable(['description', 'quantity', 'unit_price_cents', 'total_cents'])]
+class BillItem extends Model
 {
-    /** @use HasFactory<LineItemFactory> */
+    /** @use HasFactory<BillItemFactory> */
     use HasFactory, HasUlids;
 
     /**
@@ -34,11 +35,6 @@ class LineItem extends Model
         return $this->belongsTo(Bill::class);
     }
 
-    public function totalCents(): int
-    {
-        return $this->quantity * $this->unit_price_cents;
-    }
-
     /**
      * @return array<string, string>
      */
@@ -47,6 +43,7 @@ class LineItem extends Model
         return [
             'quantity' => 'integer',
             'unit_price_cents' => 'integer',
+            'total_cents' => 'integer',
         ];
     }
 }

@@ -10,10 +10,15 @@ return new class extends Migration
     {
         Schema::create('bills', function (Blueprint $table) {
             $table->ulid('id')->primary();
-            $table->foreignId('organizer_user_id')->constrained('users')->cascadeOnDelete();
-            $table->string('merchant_name');
+            $table->foreignUlid('owner_id')->constrained('users')->cascadeOnDelete();
+            $table->string('title');
             $table->date('occurred_on');
             $table->string('currency', 3)->default('USD');
+            $table->integer('subtotal_cents')->default(0);
+            $table->integer('tax_cents')->default(0);
+            $table->integer('tip_cents')->default(0);
+            $table->integer('total_cents')->default(0);
+            $table->string('receipt_path')->nullable();
             $table->timestamps();
         });
     }
