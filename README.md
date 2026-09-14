@@ -29,22 +29,24 @@ Being rebuilt from scratch. The current live version runs at [payup.devcorestudi
 
 Progress is tracked on the [Payup Rebuild board](https://github.com/users/ShaneRich5/projects/10), backed by [GitHub Issues](https://github.com/ShaneRich5/payup/issues).
 
-Rough build order: data model → auth → payment methods → bills → OCR and line-item correction → split modes → shared split view → payment receipts. Split-math tests are written alongside the split features, not after them.
+Rough build order — design before schema: minimal layout → stub pages for each screen → data model → auth → payment methods → bills → OCR and line-item correction → split modes → shared split view → payment receipts.
+
+The stub pages come first deliberately. Workshopping the line-item review and shared-split screens tends to surface data-model questions while the schema is still cheap to change. Split-math tests are written alongside the split features, not after them.
 
 ## Tech stack
 
-| Layer | Choice |
-| --- | --- |
-| Backend | Laravel 13 (PHP 8.4) |
-| Frontend | React 19 + Inertia v3, TypeScript |
-| Styling | Tailwind CSS v4, Radix UI primitives |
-| Routing (typed) | Laravel Wayfinder |
-| Auth | Laravel Fortify (incl. 2FA, passkeys) |
-| Build | Vite 8 |
-| Tests | Pest 5 |
-| Static analysis | Larastan / PHPStan |
-| Formatting | Laravel Pint |
-| OCR | Not yet chosen — see [`docs/decisions.md`](docs/decisions.md) |
+| Layer           | Choice                                                        |
+| --------------- | ------------------------------------------------------------- |
+| Backend         | Laravel 13 (PHP 8.4)                                          |
+| Frontend        | React 19 + Inertia v3, TypeScript                             |
+| Styling         | Tailwind CSS v4, Radix UI primitives                          |
+| Routing (typed) | Laravel Wayfinder                                             |
+| Auth            | Laravel Fortify (incl. 2FA, passkeys)                         |
+| Build           | Vite 8                                                        |
+| Tests           | Pest 5                                                        |
+| Static analysis | Larastan / PHPStan                                            |
+| Formatting      | Laravel Pint                                                  |
+| OCR             | Not yet chosen — see [`docs/decisions.md`](docs/decisions.md) |
 
 ## Getting started
 
@@ -68,17 +70,17 @@ The app is served at http://localhost:8000.
 
 ## Common commands
 
-| Command | What it does |
-| --- | --- |
-| `composer dev` | Run server, queue worker, and Vite together |
-| `composer test` | Clear config, lint, type-check, then run tests |
-| `composer ci:check` | Full CI gate: frontend checks, TS types, tests |
-| `composer lint` | Fix PHP formatting with Pint |
-| `composer types:check` | PHPStan static analysis |
-| `php artisan test --compact` | Run the test suite only |
-| `npm run dev` | Vite dev server only |
-| `npm run build` | Production asset build |
-| `npm run types:check` | TypeScript type-check |
+| Command                      | What it does                                   |
+| ---------------------------- | ---------------------------------------------- |
+| `composer dev`               | Run server, queue worker, and Vite together    |
+| `composer test`              | Clear config, lint, type-check, then run tests |
+| `composer ci:check`          | Full CI gate: frontend checks, TS types, tests |
+| `composer lint`              | Fix PHP formatting with Pint                   |
+| `composer types:check`       | PHPStan static analysis                        |
+| `php artisan test --compact` | Run the test suite only                        |
+| `npm run dev`                | Vite dev server only                           |
+| `npm run build`              | Production asset build                         |
+| `npm run types:check`        | TypeScript type-check                          |
 
 To run a narrower set of tests, pass a path or filter:
 
@@ -88,12 +90,12 @@ php artisan test --compact --filter=splitsEqually
 
 ## Documentation
 
-| Document | Contents |
-| --- | --- |
-| [`docs/data-model.md`](docs/data-model.md) | ERD and entity reference |
-| [`docs/split-math.md`](docs/split-math.md) | How amounts, shares, and rounding are calculated |
+| Document                                       | Contents                                              |
+| ---------------------------------------------- | ----------------------------------------------------- |
+| [`docs/data-model.md`](docs/data-model.md)     | ERD and entity reference                              |
+| [`docs/split-math.md`](docs/split-math.md)     | How amounts, shares, and rounding are calculated      |
 | [`docs/architecture.md`](docs/architecture.md) | How the web app, API, and future clients fit together |
-| [`docs/decisions.md`](docs/decisions.md) | Settled decisions and open questions |
+| [`docs/decisions.md`](docs/decisions.md)       | Settled decisions and open questions                  |
 
 ## Non-negotiables
 

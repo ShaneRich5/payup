@@ -20,7 +20,7 @@ This matters more here than in a typical app, because Payup will eventually have
 
 Controllers translate a request into a call and a response. They do not compute anything. Split calculation, adjustment allocation, OCR ingestion, and receipt recording all live in invokable action classes under `app/Actions/`, so every client calls the same code.
 
-If split math ever exists in a controller, it will eventually exist in *two* controllers, and they will disagree.
+If split math ever exists in a controller, it will eventually exist in _two_ controllers, and they will disagree.
 
 ## Web and API are separate surfaces
 
@@ -47,7 +47,7 @@ The OCR provider is not chosen yet, and the first choice will probably not be th
 
 So OCR lives behind a single interface with one job: take an image, return candidate line items. The provider is swappable without touching the bill-creation flow, and it can be faked in tests so the suite never makes a network call or pays per request.
 
-OCR output is always treated as a *suggestion*. It flows into the editable line-item UI, never straight into a finalized bill.
+OCR output is always treated as a _suggestion_. It flows into the editable line-item UI, never straight into a finalized bill.
 
 ## Authorization boundaries
 

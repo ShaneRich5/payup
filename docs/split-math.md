@@ -24,17 +24,17 @@ For currencies without minor units, see the multi-currency issue ([#20](https://
 
 **Itemized mode.** For each line item, the item's total (`quantity * unit_price_cents`) is divided among its assignments in proportion to `shares`. A participant's item subtotal is the sum of their portions.
 
-**Mixed mode.** Items with assignments are split as itemized. Items with no assignments are divided evenly across *all* participants on the bill. This is the case to watch: an unassigned item is not free, and it is not the organizer's problem alone — it is everyone's.
+**Mixed mode.** Items with assignments are split as itemized. Items with no assignments are divided evenly across _all_ participants on the bill. This is the case to watch: an unassigned item is not free, and it is not the organizer's problem alone — it is everyone's.
 
 ## Adjustment allocation
 
 Each adjustment has one of three strategies:
 
-| Strategy | Allocation |
-| --- | --- |
-| `proportional` | In proportion to each participant's item subtotal |
-| `equal` | Divided evenly across all participants |
-| `assigned` | Divided evenly across the specifically targeted participants only |
+| Strategy       | Allocation                                                        |
+| -------------- | ----------------------------------------------------------------- |
+| `proportional` | In proportion to each participant's item subtotal                 |
+| `equal`        | Divided evenly across all participants                            |
+| `assigned`     | Divided evenly across the specifically targeted participants only |
 
 Discounts are negative amounts, so the same code path handles them without branching on sign. A discount allocated proportionally reduces the bigger eaters' shares more, which is what people expect.
 

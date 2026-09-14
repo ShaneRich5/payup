@@ -1,16 +1,13 @@
-import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
-import type { BreadcrumbItem } from '@/types';
+import type { ReactNode } from 'react';
+import { AppHeader } from '@/components/app-header';
 
-export default function AppLayout({
-    breadcrumbs = [],
-    children,
-}: {
-    breadcrumbs?: BreadcrumbItem[];
-    children: React.ReactNode;
-}) {
+export default function AppLayout({ children }: { children: ReactNode }) {
     return (
-        <AppLayoutTemplate breadcrumbs={breadcrumbs}>
-            {children}
-        </AppLayoutTemplate>
+        <div className="bg-background text-foreground flex min-h-svh flex-col">
+            <AppHeader />
+            <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+                {children}
+            </main>
+        </div>
     );
 }

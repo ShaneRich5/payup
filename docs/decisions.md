@@ -14,7 +14,7 @@ A payment method is a user-entered provider plus a public handle or deep link. N
 No running balances between users. A bill computes per-person shares; receipts record payment. There is no "Alex owes you $34 overall" view, and adding one would change the data model substantially.
 
 **OCR is best-effort and required for the MVP.**
-Accuracy is explicitly *not* expected to be high. Manual correction is a normal step in the flow, not a fallback for rare failures. The UX must make correcting items fast.
+Accuracy is explicitly _not_ expected to be high. Manual correction is a normal step in the flow, not a fallback for rare failures. The UX must make correcting items fast.
 
 **No per-item OCR confidence scoring in the MVP.**
 All extracted items are presented identically and are equally editable. Possible later enhancement.

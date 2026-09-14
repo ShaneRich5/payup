@@ -109,20 +109,25 @@ erDiagram
 ## Entities
 
 ### User
+
 An account holder. Organizes bills, owns payment methods, and can be linked to participants across bills.
 
 ### PaymentMethod
+
 A user's info for **receiving** money — provider plus a public handle or link, a display label, ordering, and a default flag. A user can have many.
 
 This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only participants of a bill may see the payee's methods.
 
 ### Bill
+
 A split event. Holds the receipt image (if scanned), merchant name (free text for now), date, currency, subtotal, the organizer, and the split mode.
 
 ### LineItem
+
 One item on a bill — name, quantity, unit price. Created by OCR or entered manually. `source` records which, for debugging OCR quality, **not** to restrict editing: every item is freely editable regardless of source. There is no per-item confidence score in the MVP.
 
 ### Adjustment
+
 Tax, tip, discount, or service charge on a bill, with an allocation strategy:
 
 - `proportional` — allocated in proportion to each participant's item subtotal (the usual case for tax and tip)
@@ -132,20 +137,25 @@ Tax, tip, discount, or service charge on a bill, with an allocation strategy:
 Discounts are stored as negative `amount_cents` so allocation logic never needs to branch on sign.
 
 ### Participant
+
 A person included in a bill's split. Either references a `User` or is a guest placeholder with a name only. Guests are first-class — a bill must work when nobody else has an account.
 
 ### LineItemAssignment
+
 Links a line item to a participant, so a shared appetizer can be split across a subset of the group. `shares` allows uneven splits of one item (one person takes 2 shares of 3).
 
 ### Split
+
 A participant's computed total for a bill: their assigned items plus their share of adjustments. **Derived and point-in-time**, not a mutable balance — it is recomputed when the bill changes and frozen once the bill is finalized.
 
 ### Receipt
+
 Proof a split was actually paid: payer, payee, amount, which payment method was used, timestamp, and an optional confirmation reference.
 
 **Immutable once recorded.** A correction is a new receipt, never an edit. A split may have multiple receipts (partial payments, or a correcting entry).
 
 ### Merchant (future)
+
 A business account, structurally similar to `User`, with its own payment methods and a single shareable public link/QR exposing all of them at once. Not in the MVP, but the schema should not have to be rewritten to add it. See [issue #17](https://github.com/ShaneRich5/payup/issues/17).
 
 ## Open questions
