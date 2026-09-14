@@ -27,7 +27,9 @@ Payup solves both: OCR the receipt, let people claim their items, and surface ev
 
 Being rebuilt from scratch. The current live version runs at [payup.devcorestudios.com](https://payup.devcorestudios.com/); this repository is the rebuild, following current practices for architecture, security, testing, and deployment.
 
-Progress is tracked in [GitHub Issues](https://github.com/ShaneRich5/payup/issues).
+Progress is tracked on the [Payup Rebuild board](https://github.com/users/ShaneRich5/projects/10), backed by [GitHub Issues](https://github.com/ShaneRich5/payup/issues).
+
+Rough build order: data model → auth → payment methods → bills → OCR and line-item correction → split modes → shared split view → payment receipts. Split-math tests are written alongside the split features, not after them.
 
 ## Tech stack
 
