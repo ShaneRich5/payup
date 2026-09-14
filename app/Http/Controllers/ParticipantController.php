@@ -16,7 +16,7 @@ class ParticipantController extends Controller
      * Add someone to a bill. Participants are name-only guests for now; the
      * organizer is the one participant linked to an account.
      */
-    public function store(ParticipantRequest $request, int $bill): RedirectResponse
+    public function store(ParticipantRequest $request, string $bill): RedirectResponse
     {
         $found = $this->findOwnBill($request, $bill);
 
@@ -30,7 +30,7 @@ class ParticipantController extends Controller
     /**
      * Remove someone from a bill.
      */
-    public function destroy(Request $request, int $bill, int $participant): RedirectResponse
+    public function destroy(Request $request, string $bill, string $participant): RedirectResponse
     {
         $found = $this->findOwnBill($request, $bill);
 

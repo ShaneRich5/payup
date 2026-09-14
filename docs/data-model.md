@@ -2,6 +2,8 @@
 
 Payup is **receipt-centric, not a ledger**. It never stores a running balance between two users. A bill produces a computed share per participant, and payments are recorded as immutable proof. If you find yourself adding a `balance` column, stop and reconsider.
 
+Every entity in the bill domain uses a **ULID primary key**, because these ids travel in URLs and shared links. `users` keeps its auto-incrementing key — it is never addressed by id in a URL, and Fortify, passkeys, and sessions all hang off it. See [`decisions.md`](decisions.md).
+
 ## ERD
 
 ```mermaid
@@ -32,7 +34,7 @@ erDiagram
     }
 
     PAYMENT_METHOD {
-        id id PK
+        ulid id PK
         id user_id FK
         string provider "venmo, paypal, cashapp, zelle"
         string handle "public handle or link, never a credential"
@@ -42,7 +44,7 @@ erDiagram
     }
 
     BILL {
-        id id PK
+        ulid id PK
         id organizer_user_id FK
         string merchant_name "free text for now"
         date occurred_on
@@ -53,8 +55,8 @@ erDiagram
     }
 
     LINE_ITEM {
-        id id PK
-        id bill_id FK
+        ulid id PK
+        ulid bill_id FK
         string name
         int quantity
         int unit_price_cents
@@ -62,31 +64,31 @@ erDiagram
     }
 
     ADJUSTMENT {
-        id id PK
-        id bill_id FK
+        ulid id PK
+        ulid bill_id FK
         string type "tax, tip, discount, service_charge"
         int amount_cents "negative for discounts"
         string allocation_strategy "proportional, equal, assigned"
     }
 
     PARTICIPANT {
-        id id PK
-        id bill_id FK
+        ulid id PK
+        ulid bill_id FK
         id user_id FK "nullable, set when they have an account"
         string display_name "always set"
     }
 
     LINE_ITEM_ASSIGNMENT {
-        id id PK
-        id line_item_id FK
-        id participant_id FK
+        ulid id PK
+        ulid line_item_id FK
+        ulid participant_id FK
         int shares "for splitting one item across people"
     }
 
     SPLIT {
-        id id PK
-        id bill_id FK
-        id participant_id FK
+        ulid id PK
+        ulid bill_id FK
+        ulid participant_id FK
         int items_subtotal_cents
         int adjustments_cents
         int total_owed_cents
@@ -94,11 +96,11 @@ erDiagram
     }
 
     RECEIPT {
-        id id PK
-        id split_id FK
-        id payer_participant_id FK
+        ulid id PK
+        ulid split_id FK
+        ulid payer_participant_id FK
         id payee_user_id FK
-        id payment_method_id FK "how they paid"
+        ulid payment_method_id FK "how they paid"
         int amount_cents
         string confirmation_reference "nullable"
         timestamp paid_at
@@ -153,6 +155,8 @@ The organizer is added as a participant when a bill is created, linked to their 
 
 Adding someone by email, and letting a guest claim their own row later, are not built. Only the organizer is ever linked to a `User` today.
 
+A participant is per-bill and stays that way — item assignments, splits, and receipts all reference a person _on a specific bill_. Making the same people reusable across bills means adding a `contacts` layer above this, not a pivot beneath it. See [issue #24](https://github.com/ShaneRich5/payup/issues/24).
+
 ### LineItemAssignment
 
 Links a line item to a participant, so a shared appetizer can be split across a subset of the group. `shares` allows uneven splits of one item (one person takes 2 shares of 3).
@@ -176,5 +180,6 @@ A business account, structurally similar to `User`, with its own payment methods
 - Can a guest participant later "claim" themselves and link to a real account? What happens to the receipts recorded against them?
 - Are payment methods purely self-reported, or does Payup verify any of them against the provider?
 - Should adjustment allocation stay a fixed set of three strategies, or become fully custom per adjustment?
+- Should people be reusable across bills via a `contacts` layer, and does a contact carry a phone number for payment requests? — [issue #24](https://github.com/ShaneRich5/payup/issues/24)
 
 Tracked in [`decisions.md`](decisions.md).

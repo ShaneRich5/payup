@@ -22,6 +22,11 @@ All extracted items are presented identically and are equally editable. Possible
 **Receipts are immutable.**
 Once recorded, a payment receipt is never edited. Corrections create new records.
 
+**Bill-domain records use ULID primary keys; `users` stays auto-incrementing.**
+Bill, line item, and participant ids appear in URLs and will appear in shared split links, so a sequential integer would let anyone enumerate other people's bills and read the total count off the newest id. ULIDs are used rather than UUIDv4 because they sort lexicographically by creation time, so `order by id` stays meaningful and index locality stays reasonable. `users` is untouched: it is never addressed by id in a URL, and Fortify, passkeys, sessions, and two-factor all key off it, so changing it would be risk without benefit.
+
+Routes constrain these parameters with `whereUlid()`, so a guessed integer never reaches a query.
+
 **Money is stored as integer cents; a bill's subtotal is derived, not stored.**
 Every amount is an integer `*_cents` column, never a float. A bill's subtotal is summed from its line items on read rather than persisted, so the two cannot disagree after an edit. See [`split-math.md`](split-math.md).
 
@@ -53,6 +58,9 @@ Needs evaluating on accuracy against real receipts, cost per scan, and integrati
 
 **Can a guest claim their participant record later?**
 If a guest signs up, do their past participants and receipts link to the new account? Affects whether `participant.user_id` can be backfilled and what that means for immutable receipts already recorded against the guest.
+
+**Should people be reusable across bills?**
+Today a `Participant` is created fresh per bill, so the same friends are retyped every time. The reusable layer would be a `contacts` table (owner, name, phone) that `Participant` points at through a nullable `contact_id` — **not** a pivot between participant and bill. `Participant` has to stay the per-bill row because item assignments, splits, and receipts all attach to a person on a specific bill; a pivot would only rename that row and move those foreign keys onto it. The change is purely additive, so nothing needs deciding now to keep it open. The motivating case — texting someone their share — is mostly a notifications problem (SMS provider, consent, opt-out), not a schema one. — [issue #24](https://github.com/ShaneRich5/payup/issues/24)
 
 **Are adjustment allocation strategies a fixed set or custom per adjustment?**
 Currently three: `proportional`, `equal`, `assigned`. Fully custom rules would be more flexible and significantly harder to test. — [issue #10](https://github.com/ShaneRich5/payup/issues/10)

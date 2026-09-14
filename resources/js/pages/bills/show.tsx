@@ -13,7 +13,7 @@ import {
 } from '@/routes/bills/participants';
 
 type BillLineItem = {
-    id: number;
+    id: string;
     name: string;
     quantity: number;
     unit_price_cents: number;
@@ -21,13 +21,13 @@ type BillLineItem = {
 };
 
 type BillParticipant = {
-    id: number;
+    id: string;
     display_name: string;
     is_guest: boolean;
 };
 
 type BillDetail = {
-    id: number;
+    id: string;
     merchant_name: string;
     occurred_on: string;
     currency: string;

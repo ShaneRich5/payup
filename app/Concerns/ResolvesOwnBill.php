@@ -14,7 +14,7 @@ trait ResolvesOwnBill
      * Move this to a policy once bills become visible to their participants and
      * "may view" stops meaning "organized it".
      */
-    protected function findOwnBill(Request $request, int $id): Bill
+    protected function findOwnBill(Request $request, string $id): Bill
     {
         return $request->user()->bills()->findOrFail($id);
     }

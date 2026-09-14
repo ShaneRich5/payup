@@ -13,23 +13,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('bills', [BillController::class, 'store'])->name('bills.store');
 
     Route::get('bills/{bill}', [BillController::class, 'show'])
-        ->whereNumber('bill')
+        ->whereUlid('bill')
         ->name('bills.show');
 
     Route::get('bills/{bill}/edit', [BillController::class, 'edit'])
-        ->whereNumber('bill')
+        ->whereUlid('bill')
         ->name('bills.edit');
 
     Route::patch('bills/{bill}', [BillController::class, 'update'])
-        ->whereNumber('bill')
+        ->whereUlid('bill')
         ->name('bills.update');
 
     Route::post('bills/{bill}/participants', [ParticipantController::class, 'store'])
-        ->whereNumber('bill')
+        ->whereUlid('bill')
         ->name('bills.participants.store');
 
     Route::delete('bills/{bill}/participants/{participant}', [ParticipantController::class, 'destroy'])
-        ->whereNumber(['bill', 'participant'])
+        ->whereUlid(['bill', 'participant'])
         ->name('bills.participants.destroy');
 });
 

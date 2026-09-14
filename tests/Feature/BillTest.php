@@ -4,6 +4,7 @@ use App\Models\Bill;
 use App\Models\LineItem;
 use App\Models\Participant;
 use App\Models\User;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 
 function billPayload(array $overrides = []): array
@@ -271,7 +272,22 @@ test('a bill organized by another user is not found', function () {
 
 test('a bill id that does not exist is not found', function () {
     $this->actingAs(User::factory()->create())
-        ->get(route('bills.show', 999))
+        ->get(route('bills.show', Str::ulid()))
+        ->assertNotFound();
+});
+
+test('a bill url never exposes a sequential id', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'organizer')->create();
+
+    expect($bill->id)->toBeString();
+    expect(Str::isUlid($bill->id))->toBeTrue();
+    expect(route('bills.show', $bill))->toContain($bill->id);
+});
+
+test('an id that is not a ulid does not match the route', function () {
+    $this->actingAs(User::factory()->create())
+        ->get('/bills/1')
         ->assertNotFound();
 });
 

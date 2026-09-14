@@ -4,14 +4,15 @@ namespace App\Models;
 
 use Database\Factories\LineItemFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * @property int $id
- * @property int $bill_id
+ * @property string $id
+ * @property string $bill_id
  * @property string $name
  * @property int $quantity
  * @property int $unit_price_cents
@@ -23,7 +24,7 @@ use Illuminate\Support\Carbon;
 class LineItem extends Model
 {
     /** @use HasFactory<LineItemFactory> */
-    use HasFactory;
+    use HasFactory, HasUlids;
 
     /**
      * @return BelongsTo<Bill, $this>

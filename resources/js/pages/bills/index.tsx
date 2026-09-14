@@ -6,7 +6,7 @@ import { formatMoney } from '@/lib/utils';
 import { create, show } from '@/routes/bills';
 
 type BillSummary = {
-    id: number;
+    id: string;
     merchant_name: string;
     occurred_on: string;
     currency: string;

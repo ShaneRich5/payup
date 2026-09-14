@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('bills', function (Blueprint $table) {
-            $table->id();
+            $table->ulid('id')->primary();
             $table->foreignId('organizer_user_id')->constrained('users')->cascadeOnDelete();
             $table->string('merchant_name');
             $table->date('occurred_on');

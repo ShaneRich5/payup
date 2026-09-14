@@ -67,7 +67,7 @@ class BillController extends Controller
     /**
      * Show a single bill, its line items, and who is splitting it.
      */
-    public function show(Request $request, int $bill): Response
+    public function show(Request $request, string $bill): Response
     {
         $found = $this->findOwnBill($request, $bill)->load('lineItems', 'participants');
 
@@ -97,7 +97,7 @@ class BillController extends Controller
     /**
      * Show the form for correcting an existing bill.
      */
-    public function edit(Request $request, int $bill): Response
+    public function edit(Request $request, string $bill): Response
     {
         $found = $this->findOwnBill($request, $bill)->load('lineItems');
 
@@ -118,7 +118,7 @@ class BillController extends Controller
     /**
      * Replace a bill's details and line items.
      */
-    public function update(BillRequest $request, int $bill, UpdateBill $updateBill): RedirectResponse
+    public function update(BillRequest $request, string $bill, UpdateBill $updateBill): RedirectResponse
     {
         $found = $this->findOwnBill($request, $bill);
 

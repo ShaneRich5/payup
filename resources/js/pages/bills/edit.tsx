@@ -4,7 +4,7 @@ import { BillForm } from '@/components/bill-form';
 import Heading from '@/components/heading';
 import { update } from '@/routes/bills';
 
-type EditableBill = BillFormValues & { id: number };
+type EditableBill = BillFormValues & { id: string };
 
 export default function EditBill({ bill }: { bill: EditableBill }) {
     return (

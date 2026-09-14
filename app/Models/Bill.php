@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\BillFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * @property int $id
+ * @property string $id
  * @property int $organizer_user_id
  * @property string $merchant_name
  * @property Carbon $occurred_on
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
 class Bill extends Model
 {
     /** @use HasFactory<BillFactory> */
-    use HasFactory;
+    use HasFactory, HasUlids;
 
     /**
      * @return BelongsTo<User, $this>

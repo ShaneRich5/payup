@@ -43,7 +43,7 @@ class ParticipantRequest extends FormRequest
                 'string',
                 'max:255',
                 Rule::unique('participants')->where(
-                    fn ($query) => $query->where('bill_id', (int) $this->route('bill'))
+                    fn ($query) => $query->where('bill_id', $this->route('bill'))
                 ),
             ],
         ];
