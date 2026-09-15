@@ -159,7 +159,9 @@ Someone who may owe money on a bill. **Deliberately not a `User`** — a recipie
 
 Recipients are looked up by name when added to a bill: if the owner already has a "Alex", that row is reused rather than duplicated (`firstOrCreate` on `owner_id` + `name`). Adding the same name to the same bill twice is rejected; the same name across two different bills is exactly the point.
 
-Removing a recipient from a bill detaches the pivot row — it does **not** delete the `Recipient`. They stay in the owner's address book for the next bill. Deleting the owning `User` cascades and removes their recipients, since an address book with no owner is meaningless.
+Removing a recipient from a bill (`BillRecipientController::destroy()`) detaches the pivot row — it does **not** delete the `Recipient`. They stay in the owner's address book for the next bill. The address book itself is managed at **People** (`/recipients`, `RecipientController`) — a standalone page independent of any one bill, where a recipient can be added without attaching them to a bill yet, edited, or deleted outright. Deleting a `Recipient` there detaches it from every bill it was on (cascade) — different from removing it from one bill. Deleting the owning `User` cascades and removes their recipients, since an address book with no owner is meaningless.
+
+Editing a recipient's name at `/recipients` does **not** rewrite their `display_name`-equivalent on bills they're already on, because there is no separate snapshot — `Recipient.name` is read live everywhere it's shown. A rename is retroactive on every past bill. This is a real tradeoff against the immutability principle used elsewhere in this schema (frozen payment-request amounts, immutable receipts); revisit if editing history ever needs to stay stable.
 
 This directly replaces the earlier `Participant` model, where a fresh row was created per bill and the same person had to be re-typed every time. See [`decisions.md`](decisions.md) and the now-closed [issue #24](https://github.com/ShaneRich5/payup/issues/24).
 
@@ -181,7 +183,7 @@ The application should validate that the sum of a `BillItem`'s splits does not e
 
 ### PaymentMethod
 
-A user's info for **receiving** money — a `PaymentProvider` (a closed set: Venmo, PayPal.me, Cash App, Zelle, Other), a public handle or link, an optional display label, an ordering `position`, and one `is_default` flag per user. A user can have many; managed under **Settings → Payment methods**.
+A user's info for **receiving** money — a `PaymentProvider` (a closed set: Venmo, PayPal.me, Cash App, Zelle, Other), a public handle or link, an optional display label, an ordering `position`, and one `is_default` flag per user. A user can have many; managed at **Payment methods** (`/payment-methods`), a primary nav destination rather than a settings page — see [`decisions.md`](decisions.md).
 
 This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only recipients on a bill may see the owner's payment methods for that bill — not yet enforced anywhere, since nothing surfaces another user's payment methods yet. That enforcement lands with [issue #11](https://github.com/ShaneRich5/payup/issues/11).
 
@@ -222,5 +224,6 @@ A business account, structurally similar to `User`, with its own payment methods
 - Do payment requests expire by default, and what should a payer see when they open an expired or cancelled link?
 - Who can be the payee on a request — always the bill's owner, or could different recipients pay different people on the same bill?
 - Are payment methods purely self-reported, or does Payup verify any of them against the provider?
+- Should renaming a `Recipient` at `/recipients` be retroactive on bills they're already on, or should a bill snapshot the name at the time they were added (matching the immutability pattern used for payment requests and receipts elsewhere in this schema)? Live rename is what's built today.
 
 Tracked in [`decisions.md`](decisions.md).

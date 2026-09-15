@@ -16,7 +16,7 @@ test('the payment methods page is displayed', function () {
 
     $response->assertOk()->assertInertia(
         fn (AssertableInertia $page) => $page
-            ->component('settings/payment-methods')
+            ->component('payment-methods/index')
             ->has('paymentMethods', 0)
             ->has('providers', count(PaymentProvider::cases()))
     );

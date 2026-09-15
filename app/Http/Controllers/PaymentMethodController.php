@@ -1,9 +1,8 @@
 <?php
 
-namespace App\Http\Controllers\Settings;
+namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\Settings\PaymentMethodRequest;
+use App\Http\Requests\PaymentMethodRequest;
 use App\Models\PaymentMethod;
 use App\PaymentProvider;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +17,7 @@ class PaymentMethodController extends Controller
      */
     public function index(Request $request): Response
     {
-        return Inertia::render('settings/payment-methods', [
+        return Inertia::render('payment-methods/index', [
             'paymentMethods' => $request->user()->paymentMethods->map(fn (PaymentMethod $method): array => [
                 'id' => $method->id,
                 'provider' => $method->provider->value,
