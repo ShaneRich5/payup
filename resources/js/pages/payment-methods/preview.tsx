@@ -2,10 +2,11 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Share2 } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
+import type { PayableMethod } from '@/components/payable-method-list';
+import { PayableMethodList } from '@/components/payable-method-list';
 import type { ShareLinkData } from '@/components/share-link-row';
 import ShareLinkRow from '@/components/share-link-row';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,14 +14,6 @@ import { useInitials } from '@/hooks/use-initials';
 import { formatMoney } from '@/lib/utils';
 import { index as paymentMethodsIndex } from '@/routes/payment-methods';
 import { store as storeShareLink } from '@/routes/preview-links';
-
-type PaymentMethodData = {
-    id: string;
-    provider_label: string;
-    handle: string;
-    label: string | null;
-    is_default: boolean;
-};
 
 function toCents(amount: string): number {
     const cents = Math.round(Number(amount) * 100);
@@ -32,7 +25,7 @@ export default function PaymentMethodsPreview({
     paymentMethods,
     shareLinks,
 }: {
-    paymentMethods: PaymentMethodData[];
+    paymentMethods: PayableMethod[];
     shareLinks: ShareLinkData[];
 }) {
     const { auth } = usePage().props;
@@ -42,9 +35,6 @@ export default function PaymentMethodsPreview({
     const [sharing, setSharing] = useState(false);
 
     const name = auth.user?.name ?? 'You';
-    const sortedMethods = [...paymentMethods].sort(
-        (a, b) => Number(b.is_default) - Number(a.is_default),
-    );
 
     const share = () => {
         setSharing(true);
@@ -118,7 +108,7 @@ export default function PaymentMethodsPreview({
                             place.
                         </p>
 
-                        {sortedMethods.length === 0 ? (
+                        {paymentMethods.length === 0 ? (
                             <p className="text-muted-foreground border-border rounded-lg border border-dashed p-4 text-center text-sm">
                                 You haven't added any payment methods yet, so
                                 this preview is an empty room.{' '}
@@ -131,39 +121,18 @@ export default function PaymentMethodsPreview({
                                 .
                             </p>
                         ) : (
-                            <ul className="border-border divide-border overflow-hidden rounded-lg border">
-                                {sortedMethods.map((method) => (
-                                    <li
-                                        key={method.id}
-                                        className="flex items-center justify-between gap-4 border-b px-4 py-3 last:border-b-0"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <p className="font-medium">
-                                                    {method.provider_label}
-                                                </p>
-                                                {method.is_default && (
-                                                    <Badge variant="secondary">
-                                                        Default
-                                                    </Badge>
-                                                )}
-                                            </div>
-                                            <p className="text-muted-foreground truncate text-sm">
-                                                {method.handle}
-                                                {method.label &&
-                                                    ` · ${method.label}`}
-                                            </p>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
+                            <PayableMethodList
+                                methods={paymentMethods}
+                                amountCents={toCents(amount)}
+                                note={description || undefined}
+                            />
                         )}
                     </div>
 
                     <Button
                         type="button"
                         className="w-full"
-                        disabled={sharing || sortedMethods.length === 0}
+                        disabled={sharing || paymentMethods.length === 0}
                         onClick={share}
                     >
                         <Share2 />

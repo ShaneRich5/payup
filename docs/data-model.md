@@ -233,6 +233,8 @@ The first payment method a user adds becomes their default automatically — a p
 
 This is the one entity this schema keeps that the earlier reconstructed notes didn't have — those stored a single `payment_method` string directly on each payment request. A dedicated table lets one owner list every provider they accept once, rather than re-entering "Venmo: @shane" on every request they send.
 
+**`handle` doubles as the input to a deep link.** On every page a payer sees a `PaymentMethod` (the preview, a `PreviewLink`, a `PaymentRequest`), Venmo/PayPal.me/Cash App rows are wrapped in a link that opens the provider with the amount (and, where supported, a note) pre-filled — built client-side by `buildPaymentLink()` (`resources/js/lib/payment-links.ts`), never stored. Zelle and `Other` have no such link (no universal Zelle deep link exists; `Other` isn't one provider) and always render as plain text. See [`decisions.md`](decisions.md) for the provider URL formats and why a `handle` that looks like a pasted URL or contains whitespace is left untouched instead of rewritten.
+
 **Preview** (`/payment-methods/preview`) is a private, authenticated view of what the eventual public `PaymentRequest` page ([issue #25](https://github.com/ShaneRich5/payup/issues/25)) will look like, using the owner's real payment methods against a placeholder amount and description they can edit live. No `PaymentRequest` row exists yet — this reads only from `PaymentMethod`, so it works before any bill or request has ever been created. See [`decisions.md`](decisions.md).
 
 ### PreviewLink

@@ -109,6 +109,22 @@ Server-driven SPA, no separate API needed for the web client. See [`architecture
 **Web and API stay separate surfaces.**
 Inertia serves the web SPA; a future versioned JSON API serves mobile and MCP clients. Both call the same actions. Business logic goes in actions from day one so this stays cheap.
 
+**A payment method's row links straight to the provider, pre-filled, wherever a payer can see it — Venmo, Cash App, and PayPal.me only.**
+Every page a payer reaches (the private preview, a `PreviewLink`, a `PaymentRequest`) wraps a payment-method row in a link built by `buildPaymentLink()` (`resources/js/lib/payment-links.ts`), computed client-side from the method's `provider`, `handle`, the page's amount, and (where the provider supports it) a note — nothing is persisted. Formats, confirmed by web search since Venmo's own docs site refused to be fetched directly (blog posts and forum threads, not an official API — Venmo's is explicitly undocumented):
+
+| Provider | Link | Note support |
+| --- | --- | --- |
+| Venmo | `https://venmo.com/{handle}?txn=pay&amount={amount}&note={note}` | yes |
+| Cash App | `https://cash.app/${handle}/{amount}` | no |
+| PayPal.me | `https://paypal.me/{handle}/{amount}` | no |
+| Zelle | — no link | n/a |
+| Other | — no link | n/a |
+
+Three choices worth recording:
+- **A web URL, not an app URI scheme (`venmo://...`).** The web form degrades gracefully — opens the app via universal link where one is registered, falls back to the provider's own site otherwise, and works identically on desktop. A bare `venmo://` link just fails silently wherever the app isn't installed.
+- **Zelle has no link at all**, not a broken one. Zelle isn't a standalone service with its own namespace of handles; it's embedded per-bank, so there is no universal "pay this person" URL to construct. `Other` is excluded for the same reason from the opposite direction: it isn't one provider, so there's nothing to build a format for.
+- **An ambiguous handle is left as plain text, never guessed at.** `buildPaymentLink()` returns `null` (no link, row renders as before) if the amount is zero, the provider is unsupported, or the handle looks like a pasted URL or contains whitespace. It does strip one leading `@`/`$`, since that's how people commonly write their own handle regardless of the provider's own convention.
+
 ## Open
 
 **Can a bill-level modifier be assigned to specific people instead of allocated proportionally?**

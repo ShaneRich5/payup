@@ -1,24 +1,17 @@
 import { Head, Link } from '@inertiajs/react';
 import AppLogo from '@/components/app-logo';
+import type { PayableMethod } from '@/components/payable-method-list';
+import { PayableMethodList } from '@/components/payable-method-list';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { useInitials } from '@/hooks/use-initials';
 import { formatMoney } from '@/lib/utils';
 import { home } from '@/routes';
-
-type PaymentMethodData = {
-    id: string;
-    provider_label: string;
-    handle: string;
-    label: string | null;
-    is_default: boolean;
-};
 
 type Props = {
     amount_cents: number;
     description: string | null;
     owner_name: string;
-    paymentMethods: PaymentMethodData[];
+    paymentMethods: PayableMethod[];
 };
 
 export default function PreviewShow({
@@ -28,9 +21,6 @@ export default function PreviewShow({
     paymentMethods,
 }: Props) {
     const getInitials = useInitials();
-    const sortedMethods = [...paymentMethods].sort(
-        (a, b) => Number(b.is_default) - Number(a.is_default),
-    );
 
     return (
         <>
@@ -65,37 +55,16 @@ export default function PreviewShow({
                             place.
                         </p>
 
-                        {sortedMethods.length === 0 ? (
+                        {paymentMethods.length === 0 ? (
                             <p className="text-muted-foreground border-border rounded-lg border border-dashed p-4 text-center text-sm">
                                 {owner_name} hasn't added a payment method yet.
                             </p>
                         ) : (
-                            <ul className="border-border divide-border overflow-hidden rounded-lg border">
-                                {sortedMethods.map((method) => (
-                                    <li
-                                        key={method.id}
-                                        className="flex items-center justify-between gap-4 border-b px-4 py-3 last:border-b-0"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <p className="font-medium">
-                                                    {method.provider_label}
-                                                </p>
-                                                {method.is_default && (
-                                                    <Badge variant="secondary">
-                                                        Default
-                                                    </Badge>
-                                                )}
-                                            </div>
-                                            <p className="text-muted-foreground truncate text-sm">
-                                                {method.handle}
-                                                {method.label &&
-                                                    ` · ${method.label}`}
-                                            </p>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
+                            <PayableMethodList
+                                methods={paymentMethods}
+                                amountCents={amount_cents}
+                                note={description ?? undefined}
+                            />
                         )}
                     </div>
                 </div>
