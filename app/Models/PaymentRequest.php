@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Models;
+
+use App\Concerns\GeneratesShareToken;
+use App\PaymentProvider;
+use App\PaymentRequestStatus;
+use Database\Factories\PaymentRequestFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * A tracked ask: "you owe this much for this bill, here is how to pay me."
+ * One per recipient per bill (enforced at the database), generated when the
+ * owner sends requests for a bill. Not the same thing as a `PreviewLink` —
+ * this represents a real amount someone actually owes.
+ *
+ * @property string $id
+ * @property string $bill_id
+ * @property string $recipient_id
+ * @property string $owner_id
+ * @property string $token
+ * @property int $amount_cents
+ * @property string $currency
+ * @property PaymentRequestStatus $status
+ * @property PaymentProvider|null $payment_method
+ * @property Carbon $sent_at
+ * @property Carbon|null $viewed_at
+ * @property Carbon|null $paid_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Bill $bill
+ * @property-read Recipient $recipient
+ * @property-read User $owner
+ */
+#[Fillable(['recipient_id', 'owner_id', 'amount_cents', 'currency', 'status', 'sent_at'])]
+class PaymentRequest extends Model
+{
+    /** @use HasFactory<PaymentRequestFactory> */
+    use GeneratesShareToken, HasFactory, HasUlids;
+
+    /**
+     * @return BelongsTo<Bill, $this>
+     */
+    public function bill(): BelongsTo
+    {
+        return $this->belongsTo(Bill::class);
+    }
+
+    /**
+     * @return BelongsTo<Recipient, $this>
+     */
+    public function recipient(): BelongsTo
+    {
+        return $this->belongsTo(Recipient::class);
+    }
+
+    /**
+     * Who collects. Always the bill's owner today — see the open question in
+     * docs/decisions.md about whether that can ever differ.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * The public page has been opened. Only advances from `Sent` — a request
+     * that's already `Paid` or `Cancelled` doesn't regress just because the
+     * link was opened again, and `viewed_at` records the *first* view, not the
+     * latest.
+     */
+    public function markViewed(): void
+    {
+        if ($this->status !== PaymentRequestStatus::Sent) {
+            return;
+        }
+
+        $this->forceFill([
+            'status' => PaymentRequestStatus::Viewed,
+            'viewed_at' => now(),
+        ])->save();
+    }
+
+    public function markPaid(?PaymentProvider $method): void
+    {
+        $this->forceFill([
+            'status' => PaymentRequestStatus::Paid,
+            'paid_at' => now(),
+            'payment_method' => $method,
+        ])->save();
+    }
+
+    /**
+     * The record stays — a bill's history should still show a request existed
+     * and was called off, unlike a `PreviewLink`, which is just deleted.
+     */
+    public function cancel(): void
+    {
+        $this->forceFill(['status' => PaymentRequestStatus::Cancelled])->save();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'amount_cents' => 'integer',
+            'status' => PaymentRequestStatus::class,
+            'payment_method' => PaymentProvider::class,
+            'sent_at' => 'datetime',
+            'viewed_at' => 'datetime',
+            'paid_at' => 'datetime',
+        ];
+    }
+}

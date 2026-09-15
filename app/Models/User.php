@@ -65,6 +65,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Shareable snapshots of this user's payment-methods preview.
+     *
+     * @return HasMany<PreviewLink, $this>
+     */
+    public function previewLinks(): HasMany
+    {
+        return $this->hasMany(PreviewLink::class)->latest();
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

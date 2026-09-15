@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, BillModifier> $modifiers
  * @property-read Collection<int, Recipient> $recipients
  * @property-read int|null $recipients_count
+ * @property-read Collection<int, PaymentRequest> $paymentRequests
  * @property-read User $owner
  */
 #[Fillable(['title', 'occurred_on', 'currency', 'tax_cents', 'tip_cents', 'receipt_path'])]
@@ -78,6 +79,14 @@ class Bill extends Model
     public function recipients(): BelongsToMany
     {
         return $this->belongsToMany(Recipient::class)->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<PaymentRequest, $this>
+     */
+    public function paymentRequests(): HasMany
+    {
+        return $this->hasMany(PaymentRequest::class);
     }
 
     /**

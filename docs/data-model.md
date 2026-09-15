@@ -15,6 +15,7 @@ erDiagram
     USER ||--o{ BILL : owns
     USER ||--o{ RECIPIENT : owns
     USER ||--o{ PAYMENT_METHOD : "can receive money via"
+    USER ||--o{ PREVIEW_LINK : shares
 
     BILL ||--o{ BILL_ITEM : contains
     BILL ||--o{ BILL_MODIFIER : "is adjusted by"
@@ -104,6 +105,14 @@ erDiagram
         string label
         int position
         bool is_default
+    }
+
+    PREVIEW_LINK {
+        ulid id PK
+        ulid user_id FK
+        string token UK "high-entropy, separate from id"
+        int amount_cents
+        string description "nullable"
     }
 
     PAYMENT_REQUEST {
@@ -226,19 +235,33 @@ This is the one entity this schema keeps that the earlier reconstructed notes di
 
 **Preview** (`/payment-methods/preview`) is a private, authenticated view of what the eventual public `PaymentRequest` page ([issue #25](https://github.com/ShaneRich5/payup/issues/25)) will look like, using the owner's real payment methods against a placeholder amount and description they can edit live. No `PaymentRequest` row exists yet — this reads only from `PaymentMethod`, so it works before any bill or request has ever been created. See [`decisions.md`](decisions.md).
 
+### PreviewLink
+
+A shareable, unauthenticated snapshot of the preview mock: an `amount_cents`, an optional `description`, and the `User` who created it, at a public link (`/preview/{token}`). Created by the owner from whatever is currently in the preview's amount/description fields; each share creates a new row, so an owner can have many live links at once, each for a different amount.
+
+**Deliberately not a `PaymentRequest`.** There is no recipient, no status, no reminders, no event history — it is a rehearsal, not a real ask for money. The two entities will look similar on screen but serve different jobs; see [`decisions.md`](decisions.md) for why the earlier note about not reusing this route's markup was about access control, and this is the entity-level version of the same boundary.
+
+**`token` is separate from the ULID, same reasoning as the planned `PaymentRequest.token`.** This page is opened by people with no account, so the link is the only thing protecting it, and a ULID is time-ordered — guessable in a way a random 40-character token is not. Generated on create with a uniqueness retry loop (collision odds are negligible, but the guard is cheap).
+
+**Revoking is deleting.** There is no `cancelled` status to track; `PreviewLinkController::destroy()` deletes the row, and the public page 404s on the next request. An owner can have many links and revoke them individually.
+
 ### PaymentRequest
 
-_(Not yet built.)_ A tracked ask: "you owe this much for this bill, here is how to pay me." One per recipient, created when the bill's owner sends it.
+A tracked ask: "you owe this much for this bill, here is how to pay me." One per recipient, created when the bill's owner sends requests for a bill (**Send payment requests** on the bill page).
 
-**The amount is frozen when the request is sent**, copied from that recipient's share at that moment. That share is what `AllocateBillTotal` returns: the recipient's assigned item total, plus their proportional slice of everything the bill adds on top of its items (both modifier stages, tax, and tip). See [`split-math.md`](split-math.md). If the owner corrects the bill afterwards, what someone was already asked for does not silently change underneath them — a stale request is cancelled and reissued, not edited.
+**Every recipient is asked for an equal share today, item costs included — not per-item assignment.** `BillItemSplit` doesn't exist yet ([issue #9](https://github.com/ShaneRich5/payup/issues/9)), so there's no record of who was assigned which item. `SendPaymentRequests` gives every recipient an equal weight into `AllocateBillTotal::allocate()` for the item subtotal, then lets `AllocateBillTotal::handle()` layer the bill-level pool (both modifier stages, tax, tip) on top proportionally to that same equal weight — which is itself also an equal split. The two-step allocation is real and tested even though the "weights" are trivial today; once `BillItemSplit` exists, real per-recipient item totals replace the equal-weight placeholder and nothing about the bill-level allocation has to change.
 
-**`token` is a separate high-entropy value, not the row's id.** The request is opened by people with no account, so the link is the only thing protecting the page. ULIDs are time-ordered, which makes two requests created moments apart similar enough to be worth guessing at — fine behind auth, not fine for a public link.
+**The amount is frozen when the request is sent**, copied from that recipient's share at that moment. See [`split-math.md`](split-math.md). If the owner corrects the bill afterwards, what someone was already asked for does not silently change underneath them — a stale request should be cancelled and reissued, not edited, though reissuing isn't built: a unique `(bill_id, recipient_id)` constraint means a recipient can have exactly one request per bill, ever, for now. Sending again only fills in recipients who don't have one yet.
 
-**There is no separate payments/receipts table.** Whether a request has been paid is tracked directly on `status` (`pending` → `sent` → `viewed` → `partially_paid` / `paid`, or `cancelled` / `expired`), with `payment_method` recording how the recipient says they paid. A dedicated payments ledger is deferred until Payup actually processes a payment (Stripe, ACH, a provider transaction id, refunds) — until then it would model a workflow the app doesn't have. This is a deliberate simplification from an earlier pass at this schema that introduced an immutable `Receipt` entity before there was a payment provider to justify it. See [`decisions.md`](decisions.md).
+**`token` is a separate high-entropy value, not the row's id**, generated by the same `GeneratesShareToken` trait `PreviewLink` uses. The request is opened by people with no account, so the link is the only thing protecting the page. ULIDs are time-ordered, which makes two requests created moments apart similar enough to be worth guessing at — fine behind auth, not fine for a public link.
+
+**Status starts at `sent`, not `pending`.** There is no notification channel yet ([issue #19](https://github.com/ShaneRich5/payup/issues/19)) — the app's job ends at making the link exist and work, and the owner sends it themselves outside the app (text, copy-paste). `pending` would describe a state this app never actually has. `viewed` is set the first time the public page loads, and only advances from `sent` — visiting an already-`paid` or `cancelled` request's page doesn't regress its status. `paid` is set manually by the owner, optionally recording `payment_method` (reusing the `PaymentProvider` enum). **`partially_paid` and `expired` are defined in the enum but nothing sets them yet** — no partial-amount tracking exists, and there's no expiry policy (see Open).
+
+**There is no separate payments/receipts table.** Whether a request has been paid is tracked directly on `status`, exactly as above — this is a deliberate simplification from an earlier pass at this schema that introduced an immutable `Receipt` entity before there was a payment provider to justify it. See [`decisions.md`](decisions.md).
+
+**Cancelling is a status change, not a delete — unlike `PreviewLink`.** `PaymentRequest::cancel()` sets `status = Cancelled` and keeps the row; the public page still loads and shows a cancelled state rather than 404ing. A `PreviewLink` is a rehearsal with no history value, so revoking it deletes the row outright. A `PaymentRequest` represents something that was actually asked for, so a bill's history should still show that it happened and was called off.
 
 A request always belongs to a bill today. The eventual merchant case (a business asking for money with no bill behind it) is the same entity with a nullable `bill_id`. See [issue #17](https://github.com/ShaneRich5/payup/issues/17).
-
-Specced further in [issue #25](https://github.com/ShaneRich5/payup/issues/25).
 
 ### PaymentRequestReminder
 
@@ -257,8 +280,9 @@ A business account, structurally similar to `User`, with its own payment methods
 - Should a bill modifier ever be assignable to specific recipients instead of allocated proportionally (a delivery fee paid entirely by the person who ordered delivery)? `AllocateBillTotal` allocates proportionally with no override today; a manual override would need a column, or a join table, that does not exist yet.
 - Should `sort_order` be exposed in the UI at all? Because each stage resolves against a fixed base, reordering modifiers never changes a total — so the control would be purely cosmetic.
 - Can `BillItemSplit` rows ever exceed a bill item's `total_cents` on purpose (e.g. someone covering part of a friend's share), or should that always be rejected?
-- Do payment requests expire by default, and what should a payer see when they open an expired or cancelled link?
-- Who can be the payee on a request — always the bill's owner, or could different recipients pay different people on the same bill?
+- Do payment requests expire by default? `expired` is defined on `PaymentRequestStatus` but nothing sets it. (A cancelled request's page is decided — it shows a cancelled state rather than 404ing.)
+- Who can be the payee on a request — always the bill's owner, or could different recipients pay different people on the same bill? Always the owner today (`SendPaymentRequests` hardcodes it).
+- Can a recipient's request ever be reissued after being cancelled? A unique `(bill_id, recipient_id)` constraint currently makes a cancelled request permanent — there's no path back to a live link for that recipient on that bill.
 - Are payment methods purely self-reported, or does Payup verify any of them against the provider?
 - Should renaming a `Recipient` at `/recipients` be retroactive on bills they're already on, or should a bill snapshot the name at the time they were added (matching the immutability pattern used for payment requests and receipts elsewhere in this schema)? Live rename is what's built today.
 

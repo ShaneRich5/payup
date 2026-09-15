@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\SendPaymentRequests;
+use App\Concerns\FormatsPaymentMethods;
+use App\Concerns\ResolvesOwnBill;
+use App\Models\PaymentRequest;
+use App\PaymentProvider;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PaymentRequestController extends Controller
+{
+    use FormatsPaymentMethods, ResolvesOwnBill;
+
+    /**
+     * Generate a request for every recipient on the bill who doesn't already
+     * have one, for an equal share of the bill total.
+     */
+    public function store(Request $request, string $bill, SendPaymentRequests $sendPaymentRequests): RedirectResponse
+    {
+        $found = $this->findOwnBill($request, $bill);
+
+        $sent = $sendPaymentRequests->handle($found);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $sent->isEmpty()
+                ? __('Everyone on this bill already has a request.')
+                : trans_choice('Sent :count payment request.|Sent :count payment requests.', $sent->count(), ['count' => $sent->count()]),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * The owner records that a request was paid, and however the recipient
+     * said they paid. This is bookkeeping, not payment processing — see
+     * docs/decisions.md.
+     */
+    public function markPaid(Request $request, PaymentRequest $paymentRequest): RedirectResponse
+    {
+        $this->authorizeOwnership($request, $paymentRequest);
+
+        $request->validate([
+            'payment_method' => ['nullable', Rule::enum(PaymentProvider::class)],
+        ]);
+
+        $method = $request->filled('payment_method')
+            ? PaymentProvider::from($request->string('payment_method')->toString())
+            : null;
+
+        $paymentRequest->markPaid($method);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Marked as paid.')]);
+
+        return back();
+    }
+
+    /**
+     * Call off a request. The row stays, marked cancelled, rather than being
+     * deleted — a bill's history should still show it existed.
+     */
+    public function cancel(Request $request, PaymentRequest $paymentRequest): RedirectResponse
+    {
+        $this->authorizeOwnership($request, $paymentRequest);
+
+        $paymentRequest->cancel();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Request cancelled.')]);
+
+        return back();
+    }
+
+    /**
+     * The public page. No auth — opened by whoever the link was sent to.
+     */
+    public function show(string $token): Response
+    {
+        $paymentRequest = PaymentRequest::where('token', $token)
+            ->with('bill', 'owner')
+            ->firstOrFail();
+
+        $paymentRequest->markViewed();
+
+        return Inertia::render('payment-requests/show', [
+            'billTitle' => $paymentRequest->bill->title,
+            'ownerName' => $paymentRequest->owner->name,
+            'amountCents' => $paymentRequest->amount_cents,
+            'currency' => $paymentRequest->currency,
+            'status' => $paymentRequest->status->value,
+            'paymentMethods' => $this->paymentMethodPayload($paymentRequest->owner),
+        ]);
+    }
+
+    /**
+     * Route model binding resolves any payment request by id, so ownership has
+     * to be checked explicitly rather than scoped into the query.
+     */
+    private function authorizeOwnership(Request $request, PaymentRequest $paymentRequest): void
+    {
+        abort_unless($paymentRequest->owner_id === $request->user()->id, 404);
+    }
+}

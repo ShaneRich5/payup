@@ -1,13 +1,18 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Share2 } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
+import type { ShareLinkData } from '@/components/share-link-row';
+import ShareLinkRow from '@/components/share-link-row';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useInitials } from '@/hooks/use-initials';
 import { formatMoney } from '@/lib/utils';
 import { index as paymentMethodsIndex } from '@/routes/payment-methods';
+import { store as storeShareLink } from '@/routes/preview-links';
 
 type PaymentMethodData = {
     id: string;
@@ -25,18 +30,33 @@ function toCents(amount: string): number {
 
 export default function PaymentMethodsPreview({
     paymentMethods,
+    shareLinks,
 }: {
     paymentMethods: PaymentMethodData[];
+    shareLinks: ShareLinkData[];
 }) {
     const { auth } = usePage().props;
     const getInitials = useInitials();
     const [amount, setAmount] = useState('24.50');
     const [description, setDescription] = useState('Dinner last night');
+    const [sharing, setSharing] = useState(false);
 
     const name = auth.user?.name ?? 'You';
     const sortedMethods = [...paymentMethods].sort(
         (a, b) => Number(b.is_default) - Number(a.is_default),
     );
+
+    const share = () => {
+        setSharing(true);
+        router.post(
+            storeShareLink.url(),
+            { amount, description },
+            {
+                preserveScroll: true,
+                onFinish: () => setSharing(false),
+            },
+        );
+    };
 
     return (
         <>
@@ -45,7 +65,7 @@ export default function PaymentMethodsPreview({
             <div className="space-y-6">
                 <Heading
                     title="Preview your payment page"
-                    description="Roughly what someone sees when you send them a payment request. Only you can see this — try different amounts below. Nothing here is sent or saved."
+                    description="Roughly what someone sees when you send them a payment request. Only you can see this — try different amounts below. Nothing here is sent until you share it."
                 />
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -139,7 +159,30 @@ export default function PaymentMethodsPreview({
                             </ul>
                         )}
                     </div>
+
+                    <Button
+                        type="button"
+                        className="w-full"
+                        disabled={sharing || sortedMethods.length === 0}
+                        onClick={share}
+                    >
+                        <Share2 />
+                        {sharing ? 'Creating link...' : 'Share this preview'}
+                    </Button>
                 </div>
+
+                {shareLinks.length > 0 && (
+                    <div className="space-y-3">
+                        <h2 className="text-base font-medium">
+                            Links you've shared
+                        </h2>
+                        <ul className="space-y-2">
+                            {shareLinks.map((link) => (
+                                <ShareLinkRow key={link.id} link={link} />
+                            ))}
+                        </ul>
+                    </div>
+                )}
 
                 <p className="text-muted-foreground text-sm">
                     Add or edit what people see at{' '}

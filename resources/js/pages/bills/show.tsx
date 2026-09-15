@@ -1,7 +1,12 @@
-import { Form, Head, Link } from '@inertiajs/react';
-import { Pencil, Plus, X } from 'lucide-react';
+import { Form, Head, Link, router } from '@inertiajs/react';
+import { Pencil, Plus, Send, X } from 'lucide-react';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import type {
+    PaymentRequestData,
+    ProviderOption,
+} from '@/components/payment-request-row';
+import PaymentRequestRow from '@/components/payment-request-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +16,7 @@ import {
     destroy as removeRecipient,
     store as addRecipient,
 } from '@/routes/bills/recipients';
+import { store as sendPaymentRequests } from '@/routes/bills/payment-requests';
 
 type BillItemModifier = {
     id: string;
@@ -56,6 +62,7 @@ type BillDetail = {
     items: BillItem[];
     modifiers: BillModifier[];
     recipients: BillRecipient[];
+    payment_requests: PaymentRequestData[];
 };
 
 // Built from the parts rather than `new Date(iso)`, which reads a date-only
@@ -101,13 +108,30 @@ function ModifierLines({
     ));
 }
 
-export default function ShowBill({ bill }: { bill: BillDetail }) {
+export default function ShowBill({
+    bill,
+    providers,
+}: {
+    bill: BillDetail;
+    providers: ProviderOption[];
+}) {
     const preTotalModifiers = bill.modifiers.filter(
         (modifier) => modifier.stage_applied_to === 'pre_total',
     );
     const postTotalModifiers = bill.modifiers.filter(
         (modifier) => modifier.stage_applied_to === 'post_total',
     );
+
+    const hasUnrequestedRecipients =
+        bill.recipients.length > bill.payment_requests.length;
+
+    const sendRequests = () => {
+        router.post(
+            sendPaymentRequests.url(bill.id),
+            {},
+            { preserveScroll: true },
+        );
+    };
 
     return (
         <>
@@ -313,9 +337,47 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
                 </Form>
             </section>
 
-            <p className="text-muted-foreground mt-10 text-sm">
-                Assigning items to people comes next.
-            </p>
+            <section className="mt-10 space-y-4">
+                <div>
+                    <h2 className="text-base font-medium">Payment requests</h2>
+                    <p className="text-muted-foreground text-sm">
+                        Everyone on this bill gets asked for an equal share.
+                        Assigning specific items to specific people comes later.
+                    </p>
+                </div>
+
+                {bill.payment_requests.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">
+                        No requests sent yet.
+                    </p>
+                ) : (
+                    <ul className="space-y-2">
+                        {bill.payment_requests.map((request) => (
+                            <PaymentRequestRow
+                                key={request.id}
+                                request={request}
+                                currency={bill.currency}
+                                providers={providers}
+                            />
+                        ))}
+                    </ul>
+                )}
+
+                {bill.recipients.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">
+                        Add someone above before sending requests.
+                    </p>
+                ) : (
+                    hasUnrequestedRecipients && (
+                        <Button size="sm" onClick={sendRequests}>
+                            <Send />
+                            {bill.payment_requests.length === 0
+                                ? 'Send payment requests'
+                                : 'Send remaining requests'}
+                        </Button>
+                    )
+                )}
+            </section>
         </>
     );
 }

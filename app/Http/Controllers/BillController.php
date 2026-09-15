@@ -11,7 +11,9 @@ use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\BillItemModifier;
 use App\Models\BillModifier;
+use App\Models\PaymentRequest;
 use App\Models\Recipient;
+use App\PaymentProvider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -71,7 +73,7 @@ class BillController extends Controller
      */
     public function show(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'modifiers', 'recipients');
+        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'modifiers', 'recipients', 'paymentRequests.recipient');
 
         return Inertia::render('bills/show', [
             'bill' => [
@@ -110,7 +112,19 @@ class BillController extends Controller
                     'name' => $recipient->name,
                     'is_reachable' => $recipient->isReachable(),
                 ]),
+                'payment_requests' => $found->paymentRequests->map(fn (PaymentRequest $paymentRequest): array => [
+                    'id' => $paymentRequest->id,
+                    'recipient_name' => $paymentRequest->recipient->name,
+                    'amount_cents' => $paymentRequest->amount_cents,
+                    'status' => $paymentRequest->status->value,
+                    'status_label' => $paymentRequest->status->label(),
+                    'url' => route('payment-requests.show', $paymentRequest->token),
+                ]),
             ],
+            'providers' => collect(PaymentProvider::cases())->map(fn (PaymentProvider $provider): array => [
+                'value' => $provider->value,
+                'label' => $provider->label(),
+            ]),
         ]);
     }
 

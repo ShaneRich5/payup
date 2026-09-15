@@ -3,10 +3,16 @@
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\BillRecipientController;
 use App\Http\Controllers\PaymentMethodController;
+use App\Http\Controllers\PaymentRequestController;
+use App\Http\Controllers\PreviewLinkController;
 use App\Http\Controllers\RecipientController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
+
+// Public: no auth, opened by whoever was sent the link.
+Route::get('preview/{token}', [PreviewLinkController::class, 'show'])->name('preview.show');
+Route::get('pay/{token}', [PaymentRequestController::class, 'show'])->name('payment-requests.show');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [BillController::class, 'index'])->name('dashboard');
@@ -34,6 +40,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereUlid(['bill', 'recipient'])
         ->name('bills.recipients.destroy');
 
+    Route::post('bills/{bill}/payment-requests', [PaymentRequestController::class, 'store'])
+        ->whereUlid('bill')
+        ->name('bills.payment-requests.store');
+
     Route::get('recipients', [RecipientController::class, 'index'])->name('recipients.index');
     Route::post('recipients', [RecipientController::class, 'store'])->name('recipients.store');
 
@@ -56,6 +66,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'destroy'])
         ->whereUlid('paymentMethod')
         ->name('payment-methods.destroy');
+
+    Route::post('payment-methods/preview/links', [PreviewLinkController::class, 'store'])
+        ->name('preview-links.store');
+
+    Route::delete('payment-methods/preview/links/{previewLink}', [PreviewLinkController::class, 'destroy'])
+        ->whereUlid('previewLink')
+        ->name('preview-links.destroy');
+
+    Route::post('payment-requests/{paymentRequest}/mark-paid', [PaymentRequestController::class, 'markPaid'])
+        ->whereUlid('paymentRequest')
+        ->name('payment-requests.mark-paid');
+
+    Route::post('payment-requests/{paymentRequest}/cancel', [PaymentRequestController::class, 'cancel'])
+        ->whereUlid('paymentRequest')
+        ->name('payment-requests.cancel');
 });
 
 require __DIR__.'/settings.php';
