@@ -7,10 +7,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatMoney } from '@/lib/utils';
 
+export type BillItemModifierInput = {
+    description: string;
+    amount: string;
+};
+
 export type BillItemInput = {
     description: string;
     quantity: string;
     unit_price: string;
+    modifiers: BillItemModifierInput[];
 };
 
 export type BillFormValues = {
@@ -28,7 +34,11 @@ type Props = {
 };
 
 export function blankBillItem(): BillItemInput {
-    return { description: '', quantity: '1', unit_price: '' };
+    return { description: '', quantity: '1', unit_price: '', modifiers: [] };
+}
+
+function blankModifier(): BillItemModifierInput {
+    return { description: '', amount: '' };
 }
 
 // The server compares against its own "today", so seed from the local date
@@ -53,12 +63,17 @@ function toCount(quantity: string): number {
     return Number.isFinite(count) ? count : 0;
 }
 
-function subtotalCents(items: BillItemInput[]): number {
-    return items.reduce(
-        (total, item) =>
-            total + toCents(item.unit_price) * toCount(item.quantity),
+function itemTotalCents(item: BillItemInput): number {
+    const modifiersTotal = item.modifiers.reduce(
+        (total, modifier) => total + toCents(modifier.amount),
         0,
     );
+
+    return toCents(item.unit_price) * toCount(item.quantity) + modifiersTotal;
+}
+
+function subtotalCents(items: BillItemInput[]): number {
+    return items.reduce((total, item) => total + itemTotalCents(item), 0);
 }
 
 export function BillForm({ action, initialValues, submitLabel }: Props) {
@@ -90,6 +105,35 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
             'items',
             data.items.filter((_, current) => current !== index),
         );
+    };
+
+    const addModifier = (itemIndex: number) => {
+        updateItem(itemIndex, {
+            modifiers: [...data.items[itemIndex].modifiers, blankModifier()],
+        });
+    };
+
+    const updateModifier = (
+        itemIndex: number,
+        modifierIndex: number,
+        patch: Partial<BillItemModifierInput>,
+    ) => {
+        updateItem(itemIndex, {
+            modifiers: data.items[itemIndex].modifiers.map(
+                (modifier, current) =>
+                    current === modifierIndex
+                        ? { ...modifier, ...patch }
+                        : modifier,
+            ),
+        });
+    };
+
+    const removeModifier = (itemIndex: number, modifierIndex: number) => {
+        updateItem(itemIndex, {
+            modifiers: data.items[itemIndex].modifiers.filter(
+                (_, current) => current !== modifierIndex,
+            ),
+        });
     };
 
     const submit = (event: FormEvent) => {
@@ -139,98 +183,211 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                     {data.items.map((item, index) => (
                         <li
                             key={index}
-                            className="grid grid-cols-[1fr_4rem_5.5rem_auto] items-start gap-2"
+                            className="border-border space-y-2 rounded-md border p-3"
                         >
-                            <div className="grid gap-1">
-                                <Label
-                                    htmlFor={`items.${index}.description`}
-                                    className="sr-only"
+                            <div className="grid grid-cols-[1fr_4rem_5.5rem_auto] items-start gap-2">
+                                <div className="grid gap-1">
+                                    <Label
+                                        htmlFor={`items.${index}.description`}
+                                        className="sr-only"
+                                    >
+                                        Item name
+                                    </Label>
+                                    <Input
+                                        id={`items.${index}.description`}
+                                        value={item.description}
+                                        onChange={(event) =>
+                                            updateItem(index, {
+                                                description: event.target.value,
+                                            })
+                                        }
+                                        placeholder="Item"
+                                        required
+                                    />
+                                    <InputError
+                                        message={errorFor(
+                                            `items.${index}.description`,
+                                        )}
+                                    />
+                                </div>
+
+                                <div className="grid gap-1">
+                                    <Label
+                                        htmlFor={`items.${index}.quantity`}
+                                        className="sr-only"
+                                    >
+                                        Quantity
+                                    </Label>
+                                    <Input
+                                        id={`items.${index}.quantity`}
+                                        type="number"
+                                        min={1}
+                                        value={item.quantity}
+                                        onChange={(event) =>
+                                            updateItem(index, {
+                                                quantity: event.target.value,
+                                            })
+                                        }
+                                        className="text-center tabular-nums"
+                                        required
+                                    />
+                                    <InputError
+                                        message={errorFor(
+                                            `items.${index}.quantity`,
+                                        )}
+                                    />
+                                </div>
+
+                                <div className="grid gap-1">
+                                    <Label
+                                        htmlFor={`items.${index}.unit_price`}
+                                        className="sr-only"
+                                    >
+                                        Price
+                                    </Label>
+                                    <Input
+                                        id={`items.${index}.unit_price`}
+                                        inputMode="decimal"
+                                        value={item.unit_price}
+                                        onChange={(event) =>
+                                            updateItem(index, {
+                                                unit_price: event.target.value,
+                                            })
+                                        }
+                                        placeholder="0.00"
+                                        className="text-right tabular-nums"
+                                        required
+                                    />
+                                    <InputError
+                                        message={errorFor(
+                                            `items.${index}.unit_price`,
+                                        )}
+                                    />
+                                </div>
+
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => removeItem(index)}
+                                    disabled={data.items.length === 1}
                                 >
-                                    Item name
-                                </Label>
-                                <Input
-                                    id={`items.${index}.description`}
-                                    value={item.description}
-                                    onChange={(event) =>
-                                        updateItem(index, {
-                                            description: event.target.value,
-                                        })
-                                    }
-                                    placeholder="Item"
-                                    required
-                                />
-                                <InputError
-                                    message={errorFor(
-                                        `items.${index}.description`,
-                                    )}
-                                />
+                                    <Trash2 />
+                                    <span className="sr-only">
+                                        Remove item {index + 1}
+                                    </span>
+                                </Button>
                             </div>
 
-                            <div className="grid gap-1">
-                                <Label
-                                    htmlFor={`items.${index}.quantity`}
-                                    className="sr-only"
-                                >
-                                    Quantity
-                                </Label>
-                                <Input
-                                    id={`items.${index}.quantity`}
-                                    type="number"
-                                    min={1}
-                                    value={item.quantity}
-                                    onChange={(event) =>
-                                        updateItem(index, {
-                                            quantity: event.target.value,
-                                        })
-                                    }
-                                    className="text-center tabular-nums"
-                                    required
-                                />
-                                <InputError
-                                    message={errorFor(
-                                        `items.${index}.quantity`,
-                                    )}
-                                />
-                            </div>
+                            {item.modifiers.length > 0 && (
+                                <ul className="border-border space-y-2 border-l-2 pl-3">
+                                    {item.modifiers.map(
+                                        (modifier, modifierIndex) => (
+                                            <li
+                                                key={modifierIndex}
+                                                className="grid grid-cols-[1fr_6rem_auto] items-start gap-2"
+                                            >
+                                                <div className="grid gap-1">
+                                                    <Label
+                                                        htmlFor={`items.${index}.modifiers.${modifierIndex}.description`}
+                                                        className="sr-only"
+                                                    >
+                                                        Modifier
+                                                    </Label>
+                                                    <Input
+                                                        id={`items.${index}.modifiers.${modifierIndex}.description`}
+                                                        value={
+                                                            modifier.description
+                                                        }
+                                                        onChange={(event) =>
+                                                            updateModifier(
+                                                                index,
+                                                                modifierIndex,
+                                                                {
+                                                                    description:
+                                                                        event
+                                                                            .target
+                                                                            .value,
+                                                                },
+                                                            )
+                                                        }
+                                                        placeholder="e.g. Extra cheese"
+                                                        className="h-8"
+                                                        required
+                                                    />
+                                                    <InputError
+                                                        message={errorFor(
+                                                            `items.${index}.modifiers.${modifierIndex}.description`,
+                                                        )}
+                                                    />
+                                                </div>
 
-                            <div className="grid gap-1">
-                                <Label
-                                    htmlFor={`items.${index}.unit_price`}
-                                    className="sr-only"
-                                >
-                                    Price
-                                </Label>
-                                <Input
-                                    id={`items.${index}.unit_price`}
-                                    inputMode="decimal"
-                                    value={item.unit_price}
-                                    onChange={(event) =>
-                                        updateItem(index, {
-                                            unit_price: event.target.value,
-                                        })
-                                    }
-                                    placeholder="0.00"
-                                    className="text-right tabular-nums"
-                                    required
-                                />
-                                <InputError
-                                    message={errorFor(
-                                        `items.${index}.unit_price`,
+                                                <div className="grid gap-1">
+                                                    <Label
+                                                        htmlFor={`items.${index}.modifiers.${modifierIndex}.amount`}
+                                                        className="sr-only"
+                                                    >
+                                                        Amount
+                                                    </Label>
+                                                    <Input
+                                                        id={`items.${index}.modifiers.${modifierIndex}.amount`}
+                                                        inputMode="decimal"
+                                                        value={modifier.amount}
+                                                        onChange={(event) =>
+                                                            updateModifier(
+                                                                index,
+                                                                modifierIndex,
+                                                                {
+                                                                    amount: event
+                                                                        .target
+                                                                        .value,
+                                                                },
+                                                            )
+                                                        }
+                                                        placeholder="1.50 or -1.50"
+                                                        className="h-8 text-right tabular-nums"
+                                                        required
+                                                    />
+                                                    <InputError
+                                                        message={errorFor(
+                                                            `items.${index}.modifiers.${modifierIndex}.amount`,
+                                                        )}
+                                                    />
+                                                </div>
+
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-8"
+                                                    onClick={() =>
+                                                        removeModifier(
+                                                            index,
+                                                            modifierIndex,
+                                                        )
+                                                    }
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                    <span className="sr-only">
+                                                        Remove modifier{' '}
+                                                        {modifierIndex + 1}
+                                                    </span>
+                                                </Button>
+                                            </li>
+                                        ),
                                     )}
-                                />
-                            </div>
+                                </ul>
+                            )}
 
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="icon"
-                                onClick={() => removeItem(index)}
-                                disabled={data.items.length === 1}
+                                size="sm"
+                                className="text-muted-foreground h-7"
+                                onClick={() => addModifier(index)}
                             >
-                                <Trash2 />
-                                <span className="sr-only">
-                                    Remove item {index + 1}
-                                </span>
+                                <Plus className="size-3.5" />
+                                Add modifier
                             </Button>
                         </li>
                     ))}

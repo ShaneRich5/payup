@@ -149,9 +149,13 @@ One item on a bill — description, quantity, unit price, and a stored `total_ce
 
 ### BillItemModifier
 
-_(Not yet built.)_ An addition or adjustment to one specific item — extra cheese, a size upgrade, an item-specific discount. Modeled separately from `BillItem` rather than as nullable columns on it, because different modifiers need different shapes and a bill item shouldn't carry columns that are empty for every item without one.
+An addition or adjustment to one specific item — extra cheese, a size upgrade, an item-specific discount. Modeled separately from `BillItem` rather than as nullable columns on it, because different modifiers need different shapes and a bill item shouldn't carry columns that are empty for every item without one.
 
-This replaces the earlier, more general `Adjustment` entity, which modeled tax/tip/discount at the bill level with a configurable allocation strategy (proportional / equal / assigned). Tax and tip turned out not to need that: they're already stored directly on `Bill` as flat amounts entered once, not allocated per person. A discount or upcharge that belongs to one person's order is a modifier on their item, not a bill-level rule — so the generic allocation-strategy machinery was dropped in favor of this narrower, item-scoped shape. See [issue #10](https://github.com/ShaneRich5/payup/issues/10).
+`amount_cents` is a single signed value rather than a magnitude plus a type: a positive amount is an addition, a negative one is a discount. Entered and displayed as a signed dollar amount (`"1.50"` or `"-3.00"`).
+
+`BillItem::recalculateTotal()` folds modifiers into the item's own stored `total_cents` (`unit_price_cents * quantity + sum(modifiers.amount_cents)`), mirroring `Bill::recalculateTotals()` one level down — the same "stored, not derived, so every write path must remember to recalculate" tradeoff applies here too. Modifiers are entered as part of the item in the bill form and replaced wholesale along with items on every create/update, for the same reason items themselves are: nothing references a modifier's identity yet.
+
+This replaces the earlier, more general `Adjustment` entity, which modeled tax/tip/discount at the bill level with a configurable allocation strategy (proportional / equal / assigned). Tax and tip turned out not to need that: they're already stored directly on `Bill` as flat amounts entered once, not allocated per person. A discount or upcharge that belongs to one person's order is a modifier on their item, not a bill-level rule — so the generic allocation-strategy machinery was dropped in favor of this narrower, item-scoped shape.
 
 ### Recipient
 

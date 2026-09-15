@@ -2,6 +2,7 @@
 
 use App\Models\Bill;
 use App\Models\BillItem;
+use App\Models\BillItemModifier;
 use App\Models\Recipient;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -335,4 +336,205 @@ test('an id that is not a ulid does not match the route', function () {
     $this->actingAs(User::factory()->create())
         ->get('/bills/1')
         ->assertNotFound();
+});
+
+test('a bill item modifier is added and included in the item and bill totals', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->post(route('bills.store'), billPayload([
+        'items' => [
+            [
+                'description' => 'Burger',
+                'quantity' => 1,
+                'unit_price' => '12.00',
+                'modifiers' => [
+                    ['description' => 'Extra cheese', 'amount' => '1.50'],
+                ],
+            ],
+        ],
+    ]));
+
+    $response->assertSessionHasNoErrors();
+
+    $item = BillItem::sole();
+    $modifier = $item->modifiers()->sole();
+
+    expect($modifier->description)->toBe('Extra cheese');
+    expect($modifier->amount_cents)->toBe(150);
+    expect($item->total_cents)->toBe(1350);
+
+    $bill = Bill::sole();
+    expect($bill->subtotal_cents)->toBe(1350);
+});
+
+test('a negative modifier amount discounts the item total', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('bills.store'), billPayload([
+        'items' => [
+            [
+                'description' => 'Burger',
+                'quantity' => 1,
+                'unit_price' => '12.00',
+                'modifiers' => [
+                    ['description' => 'Loyalty discount', 'amount' => '-2.00'],
+                ],
+            ],
+        ],
+    ]))->assertSessionHasNoErrors();
+
+    $item = BillItem::sole();
+
+    expect($item->modifiers()->sole()->amount_cents)->toBe(-200);
+    expect($item->total_cents)->toBe(1000);
+});
+
+test('an item can have multiple modifiers, all summed into its total', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('bills.store'), billPayload([
+        'items' => [
+            [
+                'description' => 'Burger',
+                'quantity' => 1,
+                'unit_price' => '12.00',
+                'modifiers' => [
+                    ['description' => 'Extra cheese', 'amount' => '1.50'],
+                    ['description' => 'Bacon', 'amount' => '2.00'],
+                ],
+            ],
+        ],
+    ]))->assertSessionHasNoErrors();
+
+    $item = BillItem::sole();
+
+    expect($item->modifiers)->toHaveCount(2);
+    expect($item->total_cents)->toBe(1550);
+});
+
+test('an item with no modifiers totals just price times quantity', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('bills.store'), billPayload([
+        'items' => [
+            ['description' => 'Burger', 'quantity' => 2, 'unit_price' => '12.00'],
+        ],
+    ]))->assertSessionHasNoErrors();
+
+    $item = BillItem::sole();
+
+    expect($item->modifiers)->toHaveCount(0);
+    expect($item->total_cents)->toBe(2400);
+});
+
+test('a modifier requires a description and an amount', function () {
+    $response = $this->actingAs(User::factory()->create())->post(route('bills.store'), billPayload([
+        'items' => [
+            [
+                'description' => 'Burger',
+                'quantity' => 1,
+                'unit_price' => '12.00',
+                'modifiers' => [
+                    ['description' => '', 'amount' => ''],
+                ],
+            ],
+        ],
+    ]));
+
+    $response->assertInvalid(['items.0.modifiers.0.description', 'items.0.modifiers.0.amount']);
+    $this->assertDatabaseCount('bills', 0);
+});
+
+test('a modifier amount with more than two decimal places is rejected', function () {
+    $response = $this->actingAs(User::factory()->create())->post(route('bills.store'), billPayload([
+        'items' => [
+            [
+                'description' => 'Burger',
+                'quantity' => 1,
+                'unit_price' => '12.00',
+                'modifiers' => [
+                    ['description' => 'Extra cheese', 'amount' => '1.555'],
+                ],
+            ],
+        ],
+    ]));
+
+    $response->assertInvalid(['items.0.modifiers.0.amount']);
+    $this->assertDatabaseCount('bills', 0);
+});
+
+test('modifiers are replaced wholesale when a bill is updated', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create();
+    $item = BillItem::factory()->for($bill)->create();
+    $oldModifier = BillItemModifier::factory()->for($item)->create();
+
+    $response = $this->actingAs($user)->patch(route('bills.update', $bill), billPayload([
+        'items' => [
+            [
+                'description' => 'New item',
+                'quantity' => 1,
+                'unit_price' => '10.00',
+                'modifiers' => [
+                    ['description' => 'New modifier', 'amount' => '1.00'],
+                ],
+            ],
+        ],
+    ]));
+
+    $response->assertSessionHasNoErrors();
+
+    $this->assertModelMissing($oldModifier);
+
+    $newItem = $bill->items()->sole();
+    $newModifier = $newItem->modifiers()->sole();
+
+    expect($newModifier->description)->toBe('New modifier');
+    expect($newItem->total_cents)->toBe(1100);
+});
+
+test('a bill item modifier is removed when its item is deleted', function () {
+    $item = BillItem::factory()->create();
+    $modifier = BillItemModifier::factory()->for($item)->create();
+
+    $item->delete();
+
+    $this->assertModelMissing($modifier);
+});
+
+test('a bill shows each item\'s modifiers', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create();
+    $item = BillItem::factory()->for($bill)->create(['total_cents' => 1350]);
+    BillItemModifier::factory()->for($item)->create([
+        'description' => 'Extra cheese',
+        'amount_cents' => 150,
+    ]);
+
+    $response = $this->actingAs($user)->get(route('bills.show', $bill));
+
+    $response->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->has('bill.items.0.modifiers', 1)
+            ->where('bill.items.0.modifiers.0.description', 'Extra cheese')
+            ->where('bill.items.0.modifiers.0.amount_cents', 150)
+    );
+});
+
+test('the edit form prefills modifier amounts in dollars, including negative amounts', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create();
+    $item = BillItem::factory()->for($bill)->create();
+    BillItemModifier::factory()->for($item)->create([
+        'description' => 'Discount',
+        'amount_cents' => -250,
+    ]);
+
+    $response = $this->actingAs($user)->get(route('bills.edit', $bill));
+
+    $response->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->where('bill.items.0.modifiers.0.description', 'Discount')
+            ->where('bill.items.0.modifiers.0.amount', '-2.50')
+    );
 });

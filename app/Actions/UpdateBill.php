@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Concerns\MapsBillItemInput;
 use App\Models\Bill;
+use App\Models\BillItem;
 use Illuminate\Support\Facades\DB;
 
 class UpdateBill
@@ -11,12 +12,12 @@ class UpdateBill
     use MapsBillItemInput;
 
     /**
-     * Items are replaced wholesale rather than matched up by id. Nothing
-     * references a bill item yet, so there is no identity worth preserving, and
-     * accepting ids from the client would mean guarding against ids belonging to
-     * someone else's bill. Revisit when item splits land.
+     * Items (and their modifiers) are replaced wholesale rather than matched up
+     * by id. Nothing references a bill item yet, so no identity is worth
+     * preserving, and accepting ids from the client would mean guarding against
+     * ids belonging to someone else's bill. Revisit when item splits land.
      *
-     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string}>}  $data
+     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>}  $data
      */
     public function handle(Bill $bill, array $data): Bill
     {
@@ -29,7 +30,13 @@ class UpdateBill
             ]);
 
             $bill->items()->delete();
-            $bill->items()->createMany($this->billItemAttributes($data['items']));
+            $items = $bill->items()->createMany($this->billItemAttributes($data['items']));
+
+            $items->each(function (BillItem $item, int $index) use ($data): void {
+                $item->modifiers()->createMany(
+                    $this->billItemModifierAttributes($data['items'][$index]['modifiers']),
+                );
+            });
 
             $bill->recalculateTotals();
             $bill->save();

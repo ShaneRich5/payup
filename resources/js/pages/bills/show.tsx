@@ -12,12 +12,19 @@ import {
     store as addRecipient,
 } from '@/routes/bills/recipients';
 
+type BillItemModifier = {
+    id: string;
+    description: string;
+    amount_cents: number;
+};
+
 type BillItem = {
     id: string;
     description: string;
     quantity: number;
     unit_price_cents: number;
     total_cents: number;
+    modifiers: BillItemModifier[];
 };
 
 type BillRecipient = {
@@ -71,25 +78,46 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
 
             <ul className="divide-border divide-y">
                 {bill.items.map((item) => (
-                    <li
-                        key={item.id}
-                        className="flex items-baseline justify-between gap-4 py-3"
-                    >
-                        <div className="min-w-0">
-                            <p className="truncate">{item.description}</p>
-                            {item.quantity > 1 && (
-                                <p className="text-muted-foreground text-sm tabular-nums">
-                                    {item.quantity} ×{' '}
-                                    {formatMoney(
-                                        item.unit_price_cents,
-                                        bill.currency,
-                                    )}
-                                </p>
-                            )}
+                    <li key={item.id} className="py-3">
+                        <div className="flex items-baseline justify-between gap-4">
+                            <div className="min-w-0">
+                                <p className="truncate">{item.description}</p>
+                                {item.quantity > 1 && (
+                                    <p className="text-muted-foreground text-sm tabular-nums">
+                                        {item.quantity} ×{' '}
+                                        {formatMoney(
+                                            item.unit_price_cents,
+                                            bill.currency,
+                                        )}
+                                    </p>
+                                )}
+                            </div>
+                            <span className="shrink-0 tabular-nums">
+                                {formatMoney(item.total_cents, bill.currency)}
+                            </span>
                         </div>
-                        <span className="shrink-0 tabular-nums">
-                            {formatMoney(item.total_cents, bill.currency)}
-                        </span>
+
+                        {item.modifiers.length > 0 && (
+                            <ul className="border-border mt-1 space-y-0.5 border-l-2 pl-3">
+                                {item.modifiers.map((modifier) => (
+                                    <li
+                                        key={modifier.id}
+                                        className="text-muted-foreground flex items-baseline justify-between gap-4 text-sm"
+                                    >
+                                        <span className="truncate">
+                                            {modifier.description}
+                                        </span>
+                                        <span className="shrink-0 tabular-nums">
+                                            {modifier.amount_cents >= 0 && '+'}
+                                            {formatMoney(
+                                                modifier.amount_cents,
+                                                bill.currency,
+                                            )}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </li>
                 ))}
             </ul>

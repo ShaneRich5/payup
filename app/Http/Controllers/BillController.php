@@ -8,6 +8,7 @@ use App\Concerns\ResolvesOwnBill;
 use App\Http\Requests\BillRequest;
 use App\Models\Bill;
 use App\Models\BillItem;
+use App\Models\BillItemModifier;
 use App\Models\Recipient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,7 +69,7 @@ class BillController extends Controller
      */
     public function show(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('items', 'recipients');
+        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'recipients');
 
         return Inertia::render('bills/show', [
             'bill' => [
@@ -86,6 +87,11 @@ class BillController extends Controller
                     'quantity' => $item->quantity,
                     'unit_price_cents' => $item->unit_price_cents,
                     'total_cents' => $item->total_cents,
+                    'modifiers' => $item->modifiers->map(fn (BillItemModifier $modifier): array => [
+                        'id' => $modifier->id,
+                        'description' => $modifier->description,
+                        'amount_cents' => $modifier->amount_cents,
+                    ]),
                 ]),
                 'recipients' => $found->recipients->map(fn (Recipient $recipient): array => [
                     'id' => $recipient->id,
@@ -101,7 +107,7 @@ class BillController extends Controller
      */
     public function edit(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('items');
+        $found = $this->findOwnBill($request, $bill)->load('items.modifiers');
 
         return Inertia::render('bills/edit', [
             'bill' => [
@@ -114,6 +120,10 @@ class BillController extends Controller
                     'description' => $item->description,
                     'quantity' => (string) $item->quantity,
                     'unit_price' => $this->toDecimal($item->unit_price_cents),
+                    'modifiers' => $item->modifiers->map(fn (BillItemModifier $modifier): array => [
+                        'description' => $modifier->description,
+                        'amount' => $this->toDecimal($modifier->amount_cents),
+                    ]),
                 ]),
             ],
         ]);

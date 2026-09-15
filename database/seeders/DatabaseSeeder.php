@@ -41,9 +41,9 @@ class DatabaseSeeder extends Seeder
             'tax' => '3.10',
             'tip' => '7.00',
             'items' => [
-                ['description' => 'Morning bun', 'quantity' => 2, 'unit_price' => '5.75'],
-                ['description' => 'Latte', 'quantity' => 2, 'unit_price' => '4.50'],
-                ['description' => 'Quiche', 'quantity' => 1, 'unit_price' => '12.00'],
+                ['description' => 'Morning bun', 'quantity' => 2, 'unit_price' => '5.75', 'modifiers' => []],
+                ['description' => 'Latte', 'quantity' => 2, 'unit_price' => '4.50', 'modifiers' => []],
+                ['description' => 'Quiche', 'quantity' => 1, 'unit_price' => '12.00', 'modifiers' => []],
             ],
         ]);
 
@@ -53,9 +53,9 @@ class DatabaseSeeder extends Seeder
             'tax' => '8.16',
             'tip' => '18.00',
             'items' => [
-                ['description' => 'Roast chicken for two', 'quantity' => 1, 'unit_price' => '68.00'],
-                ['description' => 'Caesar salad', 'quantity' => 1, 'unit_price' => '16.00'],
-                ['description' => 'House wine, glass', 'quantity' => 3, 'unit_price' => '14.00'],
+                ['description' => 'Roast chicken for two', 'quantity' => 1, 'unit_price' => '68.00', 'modifiers' => []],
+                ['description' => 'Caesar salad', 'quantity' => 1, 'unit_price' => '16.00', 'modifiers' => []],
+                ['description' => 'House wine, glass', 'quantity' => 3, 'unit_price' => '14.00', 'modifiers' => []],
             ],
         ]);
 
@@ -65,8 +65,15 @@ class DatabaseSeeder extends Seeder
             'tax' => '0',
             'tip' => '0',
             'items' => [
-                ['description' => 'Burger', 'quantity' => 3, 'unit_price' => '19.50'],
-                ['description' => 'Fries', 'quantity' => 2, 'unit_price' => '7.00'],
+                [
+                    'description' => 'Burger',
+                    'quantity' => 3,
+                    'unit_price' => '19.50',
+                    'modifiers' => [
+                        ['description' => 'Extra cheese', 'amount' => '1.50'],
+                    ],
+                ],
+                ['description' => 'Fries', 'quantity' => 2, 'unit_price' => '7.00', 'modifiers' => []],
             ],
         ]);
 

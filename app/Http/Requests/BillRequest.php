@@ -43,13 +43,16 @@ class BillRequest extends FormRequest
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.unit_price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
+            'items.*.modifiers' => ['sometimes', 'array', 'max:20'],
+            'items.*.modifiers.*.description' => ['required', 'string', 'max:255'],
+            'items.*.modifiers.*.amount' => ['required', 'numeric', 'decimal:0,2', 'min:-99999.99', 'max:99999.99'],
         ];
     }
 
     /**
      * The validated payload, narrowed to the shape the bill actions accept.
      *
-     * @return array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string}>}
+     * @return array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>}
      */
     public function billData(): array
     {
@@ -59,10 +62,23 @@ class BillRequest extends FormRequest
         $items = [];
 
         for ($index = 0; $index < $count; $index++) {
+            $modifiersInput = $this->input("items.{$index}.modifiers", []);
+            $modifierCount = is_array($modifiersInput) ? count($modifiersInput) : 0;
+
+            $modifiers = [];
+
+            for ($modifierIndex = 0; $modifierIndex < $modifierCount; $modifierIndex++) {
+                $modifiers[] = [
+                    'description' => $this->string("items.{$index}.modifiers.{$modifierIndex}.description")->toString(),
+                    'amount' => $this->string("items.{$index}.modifiers.{$modifierIndex}.amount")->toString(),
+                ];
+            }
+
             $items[] = [
                 'description' => $this->string("items.{$index}.description")->toString(),
                 'quantity' => $this->integer("items.{$index}.quantity"),
                 'unit_price' => $this->string("items.{$index}.unit_price")->toString(),
+                'modifiers' => $modifiers,
             ];
         }
 
@@ -87,6 +103,8 @@ class BillRequest extends FormRequest
             'items.*.description' => 'item name',
             'items.*.quantity' => 'quantity',
             'items.*.unit_price' => 'price',
+            'items.*.modifiers.*.description' => 'modifier name',
+            'items.*.modifiers.*.amount' => 'modifier amount',
         ];
     }
 }
