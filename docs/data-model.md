@@ -181,11 +181,13 @@ The application should validate that the sum of a `BillItem`'s splits does not e
 
 ### PaymentMethod
 
-_(Not yet built.)_ A user's info for **receiving** money — provider plus a public handle or link, a display label, ordering, and a default flag. A user can have many.
+A user's info for **receiving** money — a `PaymentProvider` (a closed set: Venmo, PayPal.me, Cash App, Zelle, Other), a public handle or link, an optional display label, an ordering `position`, and one `is_default` flag per user. A user can have many; managed under **Settings → Payment methods**.
 
-This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only recipients on a bill may see the owner's payment methods for that bill.
+This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only recipients on a bill may see the owner's payment methods for that bill — not yet enforced anywhere, since nothing surfaces another user's payment methods yet. That enforcement lands with [issue #11](https://github.com/ShaneRich5/payup/issues/11).
 
-This is the one entity this schema keeps that the earlier reconstructed notes didn't have — those stored a single `payment_method` string directly on each payment request. A dedicated table lets one owner list every provider they accept once, rather than re-entering "Venmo: @shane" on every request they send. See [issue #11](https://github.com/ShaneRich5/payup/issues/11).
+The first payment method a user adds becomes their default automatically — a payer needs at least one method to see on a shared bill, so leaving a brand-new account with no default serves no one. `PaymentMethod::markAsDefault()` demotes any other default inside a transaction, so a user is never left with two defaults or briefly none. Deleting the default does **not** auto-promote another; the user is left to choose one explicitly rather than have the app guess which of their remaining methods they'd prefer.
+
+This is the one entity this schema keeps that the earlier reconstructed notes didn't have — those stored a single `payment_method` string directly on each payment request. A dedicated table lets one owner list every provider they accept once, rather than re-entering "Venmo: @shane" on every request they send.
 
 ### PaymentRequest
 

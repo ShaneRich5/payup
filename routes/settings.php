@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\PaymentMethodController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -24,6 +25,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
+
+    Route::get('settings/payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index');
+    Route::post('settings/payment-methods', [PaymentMethodController::class, 'store'])->name('payment-methods.store');
+
+    Route::patch('settings/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])
+        ->whereUlid('paymentMethod')
+        ->name('payment-methods.update');
+
+    Route::delete('settings/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'destroy'])
+        ->whereUlid('paymentMethod')
+        ->name('payment-methods.destroy');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

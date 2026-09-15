@@ -55,6 +55,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * How this user can be paid back, ordered the way they should display.
+     *
+     * @return HasMany<PaymentMethod, $this>
+     */
+    public function paymentMethods(): HasMany
+    {
+        return $this->hasMany(PaymentMethod::class)->orderBy('position');
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

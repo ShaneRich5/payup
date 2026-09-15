@@ -49,6 +49,12 @@ This replaces the first schema's `Participant`, which was a per-bill row with a 
 **A bill item's splits store resolved amounts, not shares.**
 `BillItemSplit.amount_cents` is the actual number of cents assigned, decided once when the split is made. This replaces an earlier `shares`-based design (`LineItemAssignment`, "2 of 3 shares to this person") that re-derived the dollar amount on every read using a largest-remainder rounding algorithm. Storing the resolved amount means rounding is settled once and the number in the database is auditable — it never silently changes if a rounding algorithm is later tweaked.
 
+**Payment providers are a closed enum; a user's first payment method becomes their default automatically.**
+`PaymentProvider` is a backed PHP enum (Venmo, PayPal.me, Cash App, Zelle, Other) rather than a free string, so an unrecognized provider is a validation error instead of silent junk in the column — the tradeoff is a code change to add a new provider, which is rare and cheap compared to the app not knowing what "Zele" (typo) means. The first payment method a user adds is marked default without being asked, because a brand-new account with zero payment methods and no default serves no one once they share a bill. `PaymentMethod::markAsDefault()` demotes the previous default inside a transaction. Deleting the current default does not auto-promote another — an explicit choice is better than the app guessing.
+
+**A payment method's owner is checked in the controller, not the route.**
+`PaymentMethodController` uses implicit route model binding (any user's `PaymentMethod` resolves), then asserts `$paymentMethod->user_id === $request->user()->id` before acting, aborting with 404 rather than 403 — consistent with how a bill's ownership is checked elsewhere in this app. This existed before `BillPolicy` was deferred (see below); the two should likely be unified into policies at the same time.
+
 **Editing a bill replaces its items wholesale.**
 An update deletes the existing `BillItem` rows and inserts the submitted set, rather than matching them up by id. Nothing references a bill item yet, so no identity is worth preserving, and accepting ids from the client would mean guarding against ids belonging to someone else's bill. Revisit once item splits land ([issue #9](https://github.com/ShaneRich5/payup/issues/9)) — at that point item identity starts carrying meaning and a sync strategy is needed.
 
