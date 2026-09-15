@@ -5,6 +5,13 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatMoney } from '@/lib/utils';
 
 export type BillItemModifierInput = {
@@ -19,12 +26,25 @@ export type BillItemInput = {
     modifiers: BillItemModifierInput[];
 };
 
+export type BillModifierCalculationType = 'fixed' | 'percentage';
+export type BillModifierOperation = 'add' | 'subtract';
+export type BillModifierStage = 'pre_total' | 'post_total';
+
+export type BillModifierInput = {
+    name: string;
+    calculation_type: BillModifierCalculationType;
+    operation: BillModifierOperation;
+    stage_applied_to: BillModifierStage;
+    value: string;
+};
+
 export type BillFormValues = {
     title: string;
     occurred_on: string;
     tax: string;
     tip: string;
     items: BillItemInput[];
+    modifiers: BillModifierInput[];
 };
 
 type Props = {
@@ -35,6 +55,16 @@ type Props = {
 
 export function blankBillItem(): BillItemInput {
     return { description: '', quantity: '1', unit_price: '', modifiers: [] };
+}
+
+export function blankBillModifier(): BillModifierInput {
+    return {
+        name: '',
+        calculation_type: 'fixed',
+        operation: 'add',
+        stage_applied_to: 'post_total',
+        value: '',
+    };
 }
 
 function blankModifier(): BillItemModifierInput {
@@ -76,6 +106,41 @@ function subtotalCents(items: BillItemInput[]): number {
     return items.reduce((total, item) => total + itemTotalCents(item), 0);
 }
 
+// Mirrors Bill::recalculateTotals() on the server: a percentage is measured
+// against the base for its stage, never against a running total, so the order
+// of two percentages never changes the answer.
+function modifierAmountCents(
+    modifier: BillModifierInput,
+    baseCents: number,
+): number {
+    const rate = Number(modifier.value);
+    const magnitude =
+        modifier.calculation_type === 'percentage'
+            ? Math.round((baseCents * (Number.isFinite(rate) ? rate : 0)) / 100)
+            : toCents(modifier.value);
+
+    return modifier.operation === 'subtract' ? -magnitude : magnitude;
+}
+
+function stageAmountCents(
+    modifiers: BillModifierInput[],
+    stage: BillModifierStage,
+    baseCents: number,
+): number {
+    return modifiers
+        .filter((modifier) => modifier.stage_applied_to === stage)
+        .reduce(
+            (total, modifier) =>
+                total + modifierAmountCents(modifier, baseCents),
+            0,
+        );
+}
+
+const stageLabels: Record<BillModifierStage, string> = {
+    pre_total: 'Off the subtotal',
+    post_total: 'After the total',
+};
+
 export function BillForm({ action, initialValues, submitLabel }: Props) {
     const {
         data,
@@ -89,7 +154,19 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
         (errors as Record<string, string | undefined>)[key];
 
     const subtotal = subtotalCents(data.items);
-    const total = subtotal + toCents(data.tax) + toCents(data.tip);
+    const preTotalAdjustments = stageAmountCents(
+        data.modifiers,
+        'pre_total',
+        subtotal,
+    );
+    const preTotal = subtotal + preTotalAdjustments;
+    const postTotalAdjustments = stageAmountCents(
+        data.modifiers,
+        'post_total',
+        preTotal,
+    );
+    const total =
+        preTotal + toCents(data.tax) + toCents(data.tip) + postTotalAdjustments;
 
     const updateItem = (index: number, patch: Partial<BillItemInput>) => {
         setData(
@@ -134,6 +211,25 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                 (_, current) => current !== modifierIndex,
             ),
         });
+    };
+
+    const updateBillModifier = (
+        index: number,
+        patch: Partial<BillModifierInput>,
+    ) => {
+        setData(
+            'modifiers',
+            data.modifiers.map((modifier, current) =>
+                current === index ? { ...modifier, ...patch } : modifier,
+            ),
+        );
+    };
+
+    const removeBillModifier = (index: number) => {
+        setData(
+            'modifiers',
+            data.modifiers.filter((_, current) => current !== index),
+        );
     };
 
     const submit = (event: FormEvent) => {
@@ -406,6 +502,240 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                 </Button>
             </div>
 
+            <div className="space-y-4">
+                <div>
+                    <h2 className="text-base font-medium">Adjustments</h2>
+                    <p className="text-muted-foreground text-sm">
+                        Anything that changes the whole bill — a promo code, a
+                        delivery fee, a large-party gratuity.
+                    </p>
+                </div>
+
+                <InputError message={errors.modifiers} />
+
+                {data.modifiers.length > 0 && (
+                    <ul className="space-y-3">
+                        {data.modifiers.map((modifier, index) => (
+                            <li
+                                key={index}
+                                className="border-border space-y-2 rounded-md border p-3"
+                            >
+                                <div className="grid grid-cols-[1fr_auto] items-start gap-2">
+                                    <div className="grid gap-1">
+                                        <Label
+                                            htmlFor={`modifiers.${index}.name`}
+                                            className="sr-only"
+                                        >
+                                            Adjustment name
+                                        </Label>
+                                        <Input
+                                            id={`modifiers.${index}.name`}
+                                            value={modifier.name}
+                                            onChange={(event) =>
+                                                updateBillModifier(index, {
+                                                    name: event.target.value,
+                                                })
+                                            }
+                                            placeholder="e.g. Delivery fee"
+                                            required
+                                        />
+                                        <InputError
+                                            message={errorFor(
+                                                `modifiers.${index}.name`,
+                                            )}
+                                        />
+                                    </div>
+
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() =>
+                                            removeBillModifier(index)
+                                        }
+                                    >
+                                        <Trash2 />
+                                        <span className="sr-only">
+                                            Remove adjustment {index + 1}
+                                        </span>
+                                    </Button>
+                                </div>
+
+                                <div className="grid gap-2 sm:grid-cols-[7rem_1fr_11rem]">
+                                    <div className="grid gap-1">
+                                        <Label
+                                            htmlFor={`modifiers.${index}.operation`}
+                                            className="sr-only"
+                                        >
+                                            Adds or subtracts
+                                        </Label>
+                                        <Select
+                                            value={modifier.operation}
+                                            onValueChange={(value) =>
+                                                updateBillModifier(index, {
+                                                    operation:
+                                                        value as BillModifierOperation,
+                                                })
+                                            }
+                                        >
+                                            <SelectTrigger
+                                                id={`modifiers.${index}.operation`}
+                                            >
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="add">
+                                                    Add
+                                                </SelectItem>
+                                                <SelectItem value="subtract">
+                                                    Subtract
+                                                </SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <InputError
+                                            message={errorFor(
+                                                `modifiers.${index}.operation`,
+                                            )}
+                                        />
+                                    </div>
+
+                                    <div className="grid gap-1">
+                                        <Label
+                                            htmlFor={`modifiers.${index}.value`}
+                                            className="sr-only"
+                                        >
+                                            Amount or percentage
+                                        </Label>
+                                        <div className="flex gap-2">
+                                            <Input
+                                                id={`modifiers.${index}.value`}
+                                                inputMode="decimal"
+                                                value={modifier.value}
+                                                onChange={(event) =>
+                                                    updateBillModifier(index, {
+                                                        value: event.target
+                                                            .value,
+                                                    })
+                                                }
+                                                placeholder={
+                                                    modifier.calculation_type ===
+                                                    'percentage'
+                                                        ? '10'
+                                                        : '0.00'
+                                                }
+                                                className="text-right tabular-nums"
+                                                required
+                                            />
+                                            <Select
+                                                value={
+                                                    modifier.calculation_type
+                                                }
+                                                onValueChange={(value) =>
+                                                    updateBillModifier(index, {
+                                                        calculation_type:
+                                                            value as BillModifierCalculationType,
+                                                    })
+                                                }
+                                            >
+                                                <SelectTrigger
+                                                    className="w-20"
+                                                    aria-label={`Adjustment ${index + 1} unit`}
+                                                >
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="fixed">
+                                                        $
+                                                    </SelectItem>
+                                                    <SelectItem value="percentage">
+                                                        %
+                                                    </SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <InputError
+                                            message={errorFor(
+                                                `modifiers.${index}.value`,
+                                            )}
+                                        />
+                                        <InputError
+                                            message={errorFor(
+                                                `modifiers.${index}.calculation_type`,
+                                            )}
+                                        />
+                                    </div>
+
+                                    <div className="grid gap-1">
+                                        <Label
+                                            htmlFor={`modifiers.${index}.stage_applied_to`}
+                                            className="sr-only"
+                                        >
+                                            When it applies
+                                        </Label>
+                                        <Select
+                                            value={modifier.stage_applied_to}
+                                            onValueChange={(value) =>
+                                                updateBillModifier(index, {
+                                                    stage_applied_to:
+                                                        value as BillModifierStage,
+                                                })
+                                            }
+                                        >
+                                            <SelectTrigger
+                                                id={`modifiers.${index}.stage_applied_to`}
+                                            >
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="pre_total">
+                                                    {stageLabels.pre_total}
+                                                </SelectItem>
+                                                <SelectItem value="post_total">
+                                                    {stageLabels.post_total}
+                                                </SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <InputError
+                                            message={errorFor(
+                                                `modifiers.${index}.stage_applied_to`,
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+
+                                <p className="text-muted-foreground text-sm tabular-nums">
+                                    {formatMoney(
+                                        modifierAmountCents(
+                                            modifier,
+                                            modifier.stage_applied_to ===
+                                                'pre_total'
+                                                ? subtotal
+                                                : preTotal,
+                                        ),
+                                    )}{' '}
+                                    on this bill
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                        setData('modifiers', [
+                            ...data.modifiers,
+                            blankBillModifier(),
+                        ])
+                    }
+                >
+                    <Plus />
+                    Add adjustment
+                </Button>
+            </div>
+
             <div className="border-border space-y-3 border-t pt-6">
                 <div className="flex items-baseline justify-between gap-4 text-sm">
                     <span className="text-muted-foreground">Subtotal</span>
@@ -413,6 +743,17 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                         {formatMoney(subtotal)}
                     </span>
                 </div>
+
+                {preTotalAdjustments !== 0 && (
+                    <div className="flex items-baseline justify-between gap-4 text-sm">
+                        <span className="text-muted-foreground">
+                            Adjusted subtotal
+                        </span>
+                        <span className="tabular-nums">
+                            {formatMoney(preTotal)}
+                        </span>
+                    </div>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
@@ -445,6 +786,17 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
                         <InputError message={errors.tip} />
                     </div>
                 </div>
+
+                {postTotalAdjustments !== 0 && (
+                    <div className="flex items-baseline justify-between gap-4 text-sm">
+                        <span className="text-muted-foreground">
+                            Adjustments after the total
+                        </span>
+                        <span className="tabular-nums">
+                            {formatMoney(postTotalAdjustments)}
+                        </span>
+                    </div>
+                )}
 
                 <div className="flex items-baseline justify-between gap-4 font-medium">
                     <span>Total</span>

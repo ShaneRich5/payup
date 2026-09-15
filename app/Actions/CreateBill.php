@@ -2,7 +2,7 @@
 
 namespace App\Actions;
 
-use App\Concerns\MapsBillItemInput;
+use App\Concerns\MapsBillInput;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\User;
@@ -10,10 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 class CreateBill
 {
-    use MapsBillItemInput;
+    use MapsBillInput;
 
     /**
-     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>}  $data
+     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>, modifiers: array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>}  $data
      */
     public function handle(User $owner, array $data): Bill
     {
@@ -32,6 +32,8 @@ class CreateBill
                     $this->billItemModifierAttributes($data['items'][$index]['modifiers']),
                 );
             });
+
+            $bill->modifiers()->createMany($this->billModifierAttributes($data['modifiers']));
 
             $bill->recalculateTotals();
             $bill->save();

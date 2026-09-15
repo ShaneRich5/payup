@@ -22,6 +22,7 @@ export default function CreateBill() {
                     tax: '',
                     tip: '',
                     items: [blankBillItem()],
+                    modifiers: [],
                 }}
             />
         </>

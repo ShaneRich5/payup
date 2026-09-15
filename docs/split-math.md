@@ -31,10 +31,60 @@ This only applies to an **equal** split of one item. A custom split (the organiz
 
 ```
 subtotal_cents = sum(bill_items.total_cents)
-total_cents    = subtotal_cents + tax_cents + tip_cents
+pre_total      = subtotal_cents + sum(pre-total modifiers, measured against subtotal_cents)
+total_cents    = pre_total + tax_cents + tip_cents
+                 + sum(post-total modifiers, measured against pre_total)
 ```
 
-`BillItem.total_cents` is `unit_price_cents * quantity`, also stored, computed once when the item is saved.
+`BillItem.total_cents` is `unit_price_cents * quantity` plus its own modifiers, also stored, computed once when the item is saved.
+
+### Modifiers resolve against a stage base, not a running total
+
+Each `BillModifier` is measured against one fixed number:
+
+- a `pre_total` modifier against the item subtotal,
+- a `post_total` modifier against the pre-total.
+
+Never against the total so far. Two consequences, both deliberate:
+
+- **Percentages don't compound.** A 20% gratuity and a 10% service charge on a $100 pre-total are $20 and $10, not $20 and $12.
+- **Order doesn't matter.** Reordering two modifiers in the same stage cannot change any total, so `sort_order` is display order only and a rounding difference can never depend on it.
+
+Tax and tip are flat amounts applied at the post-total stage. Because post-total percentages measure against the pre-total, a gratuity is computed on the pre-tax figure — the ordinary restaurant rule.
+
+Each modifier is rounded **once**, to the nearest cent, when it is resolved, and that result is stored in `BillModifier.amount_cents`. Summing rounded per-modifier amounts is what makes the stored total reproduce exactly what a receipt lists line by line; rounding only the stage sum would show lines that don't add up to the total printed under them.
+
+A worked example — $100.00 of items, a 10% promo, 8.10 tax, a 20% large-party gratuity, and an $8.00 delivery fee:
+
+```
+Items subtotal:       $100.00
+Promo discount (10%):  -$10.00   10% of 100.00
+------------------------------
+Pre-total:             $90.00
+Sales tax:              +$8.10
+Large-party gratuity:  +$18.00   20% of 90.00, not of 100.00
+Delivery fee:           +$8.00
+------------------------------
+Total:                $124.10
+```
+
+## Allocating a bill across recipients
+
+Bill-level money has to become per-person money before a payment request can be sent. `AllocateBillTotal` does that, once, at that moment:
+
+1. Start from each recipient's assigned item total. Item modifiers are already folded into `BillItem.total_cents`, so extra cheese follows the person who ordered the burger without any allocation step.
+2. Take everything the bill adds on top of its items as one pool: both modifier stages, plus tax and tip (`Bill::billLevelAmountCents()`, i.e. `total_cents - subtotal_cents`).
+3. Allocate that pool in proportion to each recipient's share of the assigned item total, using the same largest-remainder method described above — floors first, then the leftover cents to the largest fractional parts, ties broken by recipient id.
+4. Each recipient owes their item total plus their slice of the pool. The amounts sum to exactly the bill total.
+
+The pool is allocated as a whole rather than per modifier: allocating each modifier separately would round five times instead of once and hand out five separate leftover cents, for no gain in explainability.
+
+A negative pool (a promo bigger than the fees) allocates identically — the floor is taken toward negative infinity so the leftover is always a positive number of cents to hand out, whichever way the pool points.
+
+Two edge cases worth knowing:
+
+- **Nobody was assigned an item, but the bill has a fee.** Proportional allocation would divide by zero, so the pool is split equally instead.
+- **Only part of the bill's items are assigned.** The whole pool is still allocated across whoever is on the list, so the returned amounts total the assigned items plus the entire pool — not the bill total. The caller is expected to assign every item before generating requests; nothing enforces that yet ([issue #9](https://github.com/ShaneRich5/payup/issues/9)).
 
 ## Cases that must be tested
 
@@ -43,6 +93,11 @@ total_cents    = subtotal_cents + tax_cents + tip_cents
 - Recalculating totals after adding, editing, and removing items — the stored total must track every change, never drift.
 - Zero-quantity or zero-price items don't break `total_cents`.
 - Tax and tip default to zero when left blank and don't corrupt `total_cents`.
+- A post-total percentage measured against the pre-total, not the subtotal.
+- Two post-total percentages that must not compound with each other.
+- A percentage that lands on a fraction of a cent (8.25% of $3.33) rounds once, to the nearest cent.
+- A bill-level pool allocated across recipients sums to exactly the bill total, for a fee and for a discount.
+- The same allocation run twice, with the recipients in a different order, gives the same person the extra cent.
 
 Not yet applicable, pending [`BillItemSplit`](data-model.md) ([issue #9](https://github.com/ShaneRich5/payup/issues/9)):
 

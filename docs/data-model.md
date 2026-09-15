@@ -17,6 +17,7 @@ erDiagram
     USER ||--o{ PAYMENT_METHOD : "can receive money via"
 
     BILL ||--o{ BILL_ITEM : contains
+    BILL ||--o{ BILL_MODIFIER : "is adjusted by"
     BILL }o--o{ RECIPIENT : "is split between"
 
     BILL_ITEM ||--o{ BILL_ITEM_MODIFIER : has
@@ -66,6 +67,18 @@ erDiagram
         ulid bill_item_id FK
         string description "e.g. extra cheese"
         int amount_cents
+    }
+
+    BILL_MODIFIER {
+        ulid id PK
+        ulid bill_id FK
+        string name "e.g. delivery fee"
+        string calculation_type "fixed, percentage"
+        string operation "add, subtract"
+        string stage_applied_to "pre_total, post_total"
+        decimal value "as entered: dollars or a rate"
+        int amount_cents "resolved, signed, recalculated on write"
+        int sort_order
     }
 
     RECIPIENT {
@@ -139,7 +152,7 @@ An account holder. Owns bills, owns a reusable address book of recipients, and o
 
 The central aggregate for a split. Holds the receipt photo (if scanned), a title, date, currency, and the finalized money columns.
 
-**Totals are stored, not derived.** `subtotal_cents` and `total_cents` are real columns, recalculated and saved by `Bill::recalculateTotals()` on every write that touches items, tax, or tip. This differs from the first pass at this schema, which derived the subtotal on every read — see [`decisions.md`](decisions.md) for why stored totals won out. Every write path that touches items must call `recalculateTotals()` before saving, or the bill's own columns silently disagree with its items.
+**Totals are stored, not derived.** `subtotal_cents` and `total_cents` are real columns, recalculated and saved by `Bill::recalculateTotals()` on every write that touches items, modifiers, tax, or tip. That method is also the one place a percentage becomes money: it resolves and saves each `BillModifier.amount_cents` on the way past. This differs from the first pass at this schema, which derived the subtotal on every read — see [`decisions.md`](decisions.md) for why stored totals won out. Every write path that touches items must call `recalculateTotals()` before saving, or the bill's own columns silently disagree with its items.
 
 `receipt_path` is a nullable path to the scanned photo, not a separate table. A bill has one receipt image; there is no versioning or receipt history in the MVP. This name is scoped to the photo. It is a different thing from a payment receipt, which this schema does not have as a separate entity — see PaymentRequest below.
 
@@ -156,6 +169,22 @@ An addition or adjustment to one specific item — extra cheese, a size upgrade,
 `BillItem::recalculateTotal()` folds modifiers into the item's own stored `total_cents` (`unit_price_cents * quantity + sum(modifiers.amount_cents)`), mirroring `Bill::recalculateTotals()` one level down — the same "stored, not derived, so every write path must remember to recalculate" tradeoff applies here too. Modifiers are entered as part of the item in the bill form and replaced wholesale along with items on every create/update, for the same reason items themselves are: nothing references a modifier's identity yet.
 
 This replaces the earlier, more general `Adjustment` entity, which modeled tax/tip/discount at the bill level with a configurable allocation strategy (proportional / equal / assigned). Tax and tip turned out not to need that: they're already stored directly on `Bill` as flat amounts entered once, not allocated per person. A discount or upcharge that belongs to one person's order is a modifier on their item, not a bill-level rule — so the generic allocation-strategy machinery was dropped in favor of this narrower, item-scoped shape.
+
+A bill-level discount or fee, which does need allocating, is a `BillModifier` instead — see below. The two are deliberately separate: an item modifier follows the item (and therefore whoever is assigned it), while a bill modifier changes what the whole table owes.
+
+### BillModifier
+
+A calculation instruction that applies to the whole bill — a promo discount, a delivery fee, a large-party gratuity, a service charge. A `BillModifier` is not a finalized amount typed in by hand; it is the rule the total was produced by, which is why the table is named for modifiers rather than adjustments.
+
+**Direction is explicit, not a sign.** `operation` (`add` / `subtract`) sits alongside `calculation_type` (`fixed` / `percentage`), both backed PHP enums. This is the opposite of the choice made one level down for `BillItemModifier.amount_cents`, deliberately: an item modifier is always money, where a leading minus reads unambiguously as a discount, while `value: -10` on a percentage modifier reads as neither clearly "10% off" nor "-10% added". Splitting direction out also lets the UI show a discount as a positive number the owner typed, next to a picker, rather than asking them to remember a sign.
+
+**`value` is the number as entered; `amount_cents` is what it came to.** For a `fixed` modifier `value` is dollars; for a `percentage` it is a rate (up to four decimal places, so `8.1250%` survives). `amount_cents` is the signed integer cents the modifier resolved to, recalculated and saved by `Bill::recalculateTotals()`. Nothing downstream — the receipt view, the allocator, an eventual payment request — ever re-evaluates a percentage; they read the resolved cents. This keeps the "money is integer cents" rule intact: `value` is input, `amount_cents` is money.
+
+**Two stages, each measured against a fixed base.** `stage_applied_to` is `pre_total` (measured against the item subtotal) or `post_total` (measured against the pre-total, i.e. the subtotal after the pre-total modifiers). A percentage is **never** measured against a running total, so two post-total percentages don't compound with each other and reordering them can't change the answer — a 20% gratuity and an 8% service charge on a $100 pre-total are $20 and $8, not $20 and $8.64. `sort_order` therefore controls display order and nothing else; it is preserved so a receipt lists adjustments the way the owner entered them. See [`split-math.md`](split-math.md) for the full order of operations.
+
+**Tax and tip stay dedicated columns on `Bill`.** They could be expressed as post-total modifiers, and consistency argues for it, but they are the two adjustments that are always present, always entered as flat amounts off a real receipt, and needed as their own figures for display and reporting. They are applied at the post-total stage alongside post-total modifiers, and because post-total percentages are measured against the pre-total rather than a running total, a gratuity is computed pre-tax — which is the ordinary restaurant rule. See [`decisions.md`](decisions.md) for what folding them in would cost.
+
+Modifiers are replaced wholesale on every create/update along with items, for the same reason: nothing references a modifier's identity yet.
 
 ### Recipient
 
@@ -199,7 +228,7 @@ This is the one entity this schema keeps that the earlier reconstructed notes di
 
 _(Not yet built.)_ A tracked ask: "you owe this much for this bill, here is how to pay me." One per recipient, created when the bill's owner sends it.
 
-**The amount is frozen when the request is sent**, copied from that recipient's share at that moment. If the owner corrects the bill afterwards, what someone was already asked for does not silently change underneath them — a stale request is cancelled and reissued, not edited.
+**The amount is frozen when the request is sent**, copied from that recipient's share at that moment. That share is what `AllocateBillTotal` returns: the recipient's assigned item total, plus their proportional slice of everything the bill adds on top of its items (both modifier stages, tax, and tip). See [`split-math.md`](split-math.md). If the owner corrects the bill afterwards, what someone was already asked for does not silently change underneath them — a stale request is cancelled and reissued, not edited.
 
 **`token` is a separate high-entropy value, not the row's id.** The request is opened by people with no account, so the link is the only thing protecting the page. ULIDs are time-ordered, which makes two requests created moments apart similar enough to be worth guessing at — fine behind auth, not fine for a public link.
 
@@ -223,7 +252,8 @@ A business account, structurally similar to `User`, with its own payment methods
 
 ## Open questions
 
-- How does tax/tip get divided among recipients when a payment request is generated? Today `tax_cents`/`tip_cents` live on the bill as flat totals; nothing yet allocates a share of them to each recipient's request amount. Needs an answer before [#25](https://github.com/ShaneRich5/payup/issues/25) can compute `amount_cents`.
+- Should a bill modifier ever be assignable to specific recipients instead of allocated proportionally (a delivery fee paid entirely by the person who ordered delivery)? `AllocateBillTotal` allocates proportionally with no override today; a manual override would need a column, or a join table, that does not exist yet.
+- Should `sort_order` be exposed in the UI at all? Because each stage resolves against a fixed base, reordering modifiers never changes a total — so the control would be purely cosmetic.
 - Can `BillItemSplit` rows ever exceed a bill item's `total_cents` on purpose (e.g. someone covering part of a friend's share), or should that always be rejected?
 - Do payment requests expire by default, and what should a payer see when they open an expired or cancelled link?
 - Who can be the payee on a request — always the bill's owner, or could different recipients pay different people on the same bill?

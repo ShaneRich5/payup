@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateBill;
 use App\Actions\UpdateBill;
+use App\BillModifierCalculationType;
 use App\Concerns\ResolvesOwnBill;
 use App\Http\Requests\BillRequest;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\BillItemModifier;
+use App\Models\BillModifier;
 use App\Models\Recipient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,7 +71,7 @@ class BillController extends Controller
      */
     public function show(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'recipients');
+        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'modifiers', 'recipients');
 
         return Inertia::render('bills/show', [
             'bill' => [
@@ -78,6 +80,7 @@ class BillController extends Controller
                 'occurred_on' => $found->occurred_on->toDateString(),
                 'currency' => $found->currency,
                 'subtotal_cents' => $found->subtotal_cents,
+                'pre_total_cents' => $found->preTotalCents(),
                 'tax_cents' => $found->tax_cents,
                 'tip_cents' => $found->tip_cents,
                 'total_cents' => $found->total_cents,
@@ -93,6 +96,15 @@ class BillController extends Controller
                         'amount_cents' => $modifier->amount_cents,
                     ]),
                 ]),
+                'modifiers' => $found->modifiers->map(fn (BillModifier $modifier): array => [
+                    'id' => $modifier->id,
+                    'name' => $modifier->name,
+                    'calculation_type' => $modifier->calculation_type->value,
+                    'operation' => $modifier->operation->value,
+                    'stage_applied_to' => $modifier->stage_applied_to->value,
+                    'value' => $this->modifierValue($modifier),
+                    'amount_cents' => $modifier->amount_cents,
+                ]),
                 'recipients' => $found->recipients->map(fn (Recipient $recipient): array => [
                     'id' => $recipient->id,
                     'name' => $recipient->name,
@@ -107,7 +119,7 @@ class BillController extends Controller
      */
     public function edit(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('items.modifiers');
+        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'modifiers');
 
         return Inertia::render('bills/edit', [
             'bill' => [
@@ -124,6 +136,13 @@ class BillController extends Controller
                         'description' => $modifier->description,
                         'amount' => $this->toDecimal($modifier->amount_cents),
                     ]),
+                ]),
+                'modifiers' => $found->modifiers->map(fn (BillModifier $modifier): array => [
+                    'name' => $modifier->name,
+                    'calculation_type' => $modifier->calculation_type->value,
+                    'operation' => $modifier->operation->value,
+                    'stage_applied_to' => $modifier->stage_applied_to->value,
+                    'value' => $this->modifierValue($modifier),
                 ]),
             ],
         ]);
@@ -146,5 +165,19 @@ class BillController extends Controller
     private function toDecimal(int $cents): string
     {
         return number_format($cents / 100, 2, '.', '');
+    }
+
+    /**
+     * A modifier's stored value as the form and the receipt show it: a fixed
+     * amount is money and keeps its two decimal places, while a percentage
+     * drops the trailing zeros the decimal column pads it with.
+     */
+    private function modifierValue(BillModifier $modifier): string
+    {
+        if ($modifier->calculation_type === BillModifierCalculationType::Fixed) {
+            return number_format((float) $modifier->value, 2, '.', '');
+        }
+
+        return rtrim(rtrim($modifier->value, '0'), '.');
     }
 }

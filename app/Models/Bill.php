@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\BillModifierStage;
 use Database\Factories\BillFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -27,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, BillItem> $items
+ * @property-read Collection<int, BillModifier> $modifiers
  * @property-read Collection<int, Recipient> $recipients
  * @property-read int|null $recipients_count
  * @property-read User $owner
@@ -54,6 +56,20 @@ class Bill extends Model
     }
 
     /**
+     * Bill-level calculation instructions, in the order they are applied and
+     * displayed. Ordered on the relation so an eager load and a fresh query
+     * can't disagree about which discount comes first.
+     *
+     * @return HasMany<BillModifier, $this>
+     */
+    public function modifiers(): HasMany
+    {
+        return $this->hasMany(BillModifier::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    /**
      * Who is splitting this bill. Recipients are reusable across bills, so this
      * is a pivot rather than rows owned by the bill.
      *
@@ -65,16 +81,78 @@ class Bill extends Model
     }
 
     /**
-     * Recalculate the stored money columns from the current items. Totals are
-     * stored rather than derived so a finalized bill keeps the figures it was
-     * sent with, but that means every write path has to come back through here.
+     * Recalculate the stored money columns from the current items and
+     * modifiers. Totals are stored rather than derived so a finalized bill
+     * keeps the figures it was sent with, but that means every write path has
+     * to come back through here.
+     *
+     * This also resolves and **saves** each modifier's `amount_cents`, since a
+     * percentage has no meaning until there is a base to measure it against.
+     * It is the one place that turns a rate into money; both callers run it
+     * inside the same transaction as the write that changed the inputs.
      */
     public function recalculateTotals(): void
     {
-        $subtotal = $this->items()->sum('total_cents');
+        $subtotal = (int) $this->items()->sum('total_cents');
+        $modifiers = $this->modifiers()->get();
 
-        $this->subtotal_cents = (int) $subtotal;
-        $this->total_cents = (int) $subtotal + $this->tax_cents + $this->tip_cents;
+        $preTotal = $subtotal + $this->resolveStage($modifiers, BillModifierStage::PreTotal, $subtotal);
+        $postTotalModifiers = $this->resolveStage($modifiers, BillModifierStage::PostTotal, $preTotal);
+
+        $this->subtotal_cents = $subtotal;
+        $this->total_cents = $preTotal + $this->tax_cents + $this->tip_cents + $postTotalModifiers;
+
+        // A previously loaded relation still holds the amounts from before this
+        // ran; drop it so preTotalCents() can't read a stale figure.
+        $this->unsetRelation('modifiers');
+    }
+
+    /**
+     * The item subtotal after the pre-total modifiers — the base every
+     * post-total percentage is measured against, and the figure a receipt shows
+     * above tax. Reads the stored amounts, so `modifiers` must be loaded.
+     */
+    public function preTotalCents(): int
+    {
+        return $this->subtotal_cents + $this->modifierAmountCents(BillModifierStage::PreTotal);
+    }
+
+    /**
+     * The stored, resolved total of the modifiers at one stage.
+     */
+    public function modifierAmountCents(BillModifierStage $stage): int
+    {
+        return (int) $this->modifiers
+            ->where('stage_applied_to', $stage)
+            ->sum('amount_cents');
+    }
+
+    /**
+     * Everything the bill adds on top of its items: both stages of modifiers,
+     * plus tax and tip. This is the pool that gets allocated across recipients
+     * when payment requests are generated.
+     */
+    public function billLevelAmountCents(): int
+    {
+        return $this->total_cents - $this->subtotal_cents;
+    }
+
+    /**
+     * Resolve every modifier at one stage against that stage's base, storing
+     * the result, and return their signed total.
+     *
+     * @param  Collection<int, BillModifier>  $modifiers
+     */
+    private function resolveStage(Collection $modifiers, BillModifierStage $stage, int $baseCents): int
+    {
+        return $modifiers
+            ->where('stage_applied_to', $stage)
+            ->reduce(function (int $carry, BillModifier $modifier) use ($baseCents): int {
+                $modifier->amount_cents = $modifier->resolveAmountCents($baseCents);
+                $modifier->save();
+
+                return $carry + $modifier->amount_cents;
+            }, 0);
     }
 
     /**

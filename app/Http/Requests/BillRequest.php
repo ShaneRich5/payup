@@ -2,8 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\BillModifierCalculationType;
+use App\BillModifierOperation;
+use App\BillModifierStage;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class BillRequest extends FormRequest
 {
@@ -46,13 +51,44 @@ class BillRequest extends FormRequest
             'items.*.modifiers' => ['sometimes', 'array', 'max:20'],
             'items.*.modifiers.*.description' => ['required', 'string', 'max:255'],
             'items.*.modifiers.*.amount' => ['required', 'numeric', 'decimal:0,2', 'min:-99999.99', 'max:99999.99'],
+            'modifiers' => ['sometimes', 'array', 'max:20'],
+            'modifiers.*.name' => ['required', 'string', 'max:255'],
+            'modifiers.*.calculation_type' => ['required', Rule::enum(BillModifierCalculationType::class)],
+            'modifiers.*.operation' => ['required', Rule::enum(BillModifierOperation::class)],
+            'modifiers.*.stage_applied_to' => ['required', Rule::enum(BillModifierStage::class)],
+            'modifiers.*.value' => ['required', 'numeric', 'min:0'],
+        ];
+    }
+
+    /**
+     * A bill modifier's value means two different things depending on its
+     * calculation type, so its bounds cannot be expressed as one rule: a fixed
+     * amount is money (two decimal places, capped like every other price on a
+     * bill), while a percentage is a rate (finer precision, never above 100).
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                foreach ($this->modifierInput() as $index => $modifier) {
+                    $type = BillModifierCalculationType::tryFrom($modifier['calculation_type']);
+
+                    if ($type === null || ! is_numeric($modifier['value'])) {
+                        continue;
+                    }
+
+                    $this->validateModifierValue($validator, $index, $type, $modifier['value']);
+                }
+            },
         ];
     }
 
     /**
      * The validated payload, narrowed to the shape the bill actions accept.
      *
-     * @return array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>}
+     * @return array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>, modifiers: array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>}
      */
     public function billData(): array
     {
@@ -82,12 +118,25 @@ class BillRequest extends FormRequest
             ];
         }
 
+        $billModifiers = [];
+
+        foreach (array_keys($this->modifierInput()) as $index) {
+            $billModifiers[] = [
+                'name' => $this->string("modifiers.{$index}.name")->toString(),
+                'calculation_type' => $this->string("modifiers.{$index}.calculation_type")->toString(),
+                'operation' => $this->string("modifiers.{$index}.operation")->toString(),
+                'stage_applied_to' => $this->string("modifiers.{$index}.stage_applied_to")->toString(),
+                'value' => $this->string("modifiers.{$index}.value")->toString(),
+            ];
+        }
+
         return [
             'title' => $this->string('title')->toString(),
             'occurred_on' => $this->string('occurred_on')->toString(),
             'tax' => $this->string('tax')->toString(),
             'tip' => $this->string('tip')->toString(),
             'items' => $items,
+            'modifiers' => $billModifiers,
         ];
     }
 
@@ -105,6 +154,65 @@ class BillRequest extends FormRequest
             'items.*.unit_price' => 'price',
             'items.*.modifiers.*.description' => 'modifier name',
             'items.*.modifiers.*.amount' => 'modifier amount',
+            'modifiers.*.name' => 'modifier name',
+            'modifiers.*.calculation_type' => 'modifier type',
+            'modifiers.*.operation' => 'modifier direction',
+            'modifiers.*.stage_applied_to' => 'modifier stage',
+            'modifiers.*.value' => 'modifier value',
         ];
+    }
+
+    /**
+     * Add the type-specific bounds error for one modifier value, if any.
+     */
+    private function validateModifierValue(Validator $validator, int $index, BillModifierCalculationType $type, string $value): void
+    {
+        $key = "modifiers.{$index}.value";
+
+        if ($type === BillModifierCalculationType::Fixed) {
+            if (preg_match('/^\d+(\.\d{1,2})?$/', $value) !== 1) {
+                $validator->errors()->add($key, __('The modifier value must not have more than 2 decimal places.'));
+            } elseif ((float) $value > 99999.99) {
+                $validator->errors()->add($key, __('The modifier value must not be greater than 99999.99.'));
+            }
+
+            return;
+        }
+
+        if (preg_match('/^\d+(\.\d{1,4})?$/', $value) !== 1) {
+            $validator->errors()->add($key, __('The modifier value must not have more than 4 decimal places.'));
+        } elseif ((float) $value > 100) {
+            $validator->errors()->add($key, __('The modifier value must not be greater than 100.'));
+        }
+    }
+
+    /**
+     * The submitted bill modifiers, narrowed to the two fields the rules above
+     * and billData() need, keyed by their submitted index.
+     *
+     * @return array<int, array{calculation_type: string, value: string}>
+     */
+    private function modifierInput(): array
+    {
+        $modifiers = $this->input('modifiers', []);
+
+        if (! is_array($modifiers)) {
+            return [];
+        }
+
+        $normalized = [];
+
+        foreach (array_keys($modifiers) as $index) {
+            if (! is_int($index)) {
+                continue;
+            }
+
+            $normalized[$index] = [
+                'calculation_type' => $this->string("modifiers.{$index}.calculation_type")->toString(),
+                'value' => $this->string("modifiers.{$index}.value")->toString(),
+            ];
+        }
+
+        return $normalized;
     }
 }

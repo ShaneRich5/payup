@@ -2,7 +2,11 @@
 
 namespace App\Concerns;
 
-trait MapsBillItemInput
+use App\BillModifierCalculationType;
+use App\BillModifierOperation;
+use App\BillModifierStage;
+
+trait MapsBillInput
 {
     /**
      * @param  array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>  $items
@@ -36,6 +40,28 @@ trait MapsBillItemInput
             'description' => $modifier['description'],
             'amount_cents' => $this->toCents($modifier['amount']),
         ], $modifiers);
+    }
+
+    /**
+     * Bill-level modifiers keep their entered `value`; `amount_cents` is left at
+     * zero here and resolved by `Bill::recalculateTotals()`, which is the only
+     * place that knows the base a percentage applies to. `sort_order` comes
+     * from the submitted order, so the form's ordering is what gets stored.
+     *
+     * @param  array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>  $modifiers
+     * @return array<int, array{name: string, calculation_type: BillModifierCalculationType, operation: BillModifierOperation, stage_applied_to: BillModifierStage, value: string, amount_cents: int, sort_order: int}>
+     */
+    protected function billModifierAttributes(array $modifiers): array
+    {
+        return array_map(fn (array $modifier, int $index): array => [
+            'name' => $modifier['name'],
+            'calculation_type' => BillModifierCalculationType::from($modifier['calculation_type']),
+            'operation' => BillModifierOperation::from($modifier['operation']),
+            'stage_applied_to' => BillModifierStage::from($modifier['stage_applied_to']),
+            'value' => $modifier['value'],
+            'amount_cents' => 0,
+            'sort_order' => $index,
+        ], $modifiers, array_keys($modifiers));
     }
 
     /**

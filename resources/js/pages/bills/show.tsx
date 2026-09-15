@@ -27,6 +27,16 @@ type BillItem = {
     modifiers: BillItemModifier[];
 };
 
+type BillModifier = {
+    id: string;
+    name: string;
+    calculation_type: 'fixed' | 'percentage';
+    operation: 'add' | 'subtract';
+    stage_applied_to: 'pre_total' | 'post_total';
+    value: string;
+    amount_cents: number;
+};
+
 type BillRecipient = {
     id: string;
     name: string;
@@ -39,10 +49,12 @@ type BillDetail = {
     occurred_on: string;
     currency: string;
     subtotal_cents: number;
+    pre_total_cents: number;
     tax_cents: number;
     tip_cents: number;
     total_cents: number;
     items: BillItem[];
+    modifiers: BillModifier[];
     recipients: BillRecipient[];
 };
 
@@ -58,7 +70,45 @@ function formatDate(iso: string): string {
     });
 }
 
+// A percentage modifier shows the rate it was entered as alongside the money
+// it came to, so a 20% gratuity doesn't read as an unexplained $18.00.
+function modifierLabel(modifier: BillModifier): string {
+    return modifier.calculation_type === 'percentage'
+        ? `${modifier.name} (${modifier.value}%)`
+        : modifier.name;
+}
+
+function ModifierLines({
+    modifiers,
+    currency,
+}: {
+    modifiers: BillModifier[];
+    currency: string;
+}) {
+    return modifiers.map((modifier) => (
+        <div
+            key={modifier.id}
+            className="flex items-baseline justify-between gap-4"
+        >
+            <dt className="text-muted-foreground truncate">
+                {modifierLabel(modifier)}
+            </dt>
+            <dd className="shrink-0 tabular-nums">
+                {modifier.amount_cents >= 0 && '+'}
+                {formatMoney(modifier.amount_cents, currency)}
+            </dd>
+        </div>
+    ));
+}
+
 export default function ShowBill({ bill }: { bill: BillDetail }) {
+    const preTotalModifiers = bill.modifiers.filter(
+        (modifier) => modifier.stage_applied_to === 'pre_total',
+    );
+    const postTotalModifiers = bill.modifiers.filter(
+        (modifier) => modifier.stage_applied_to === 'post_total',
+    );
+
     return (
         <>
             <Head title={bill.title} />
@@ -129,6 +179,22 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
                         {formatMoney(bill.subtotal_cents, bill.currency)}
                     </dd>
                 </div>
+                <ModifierLines
+                    modifiers={preTotalModifiers}
+                    currency={bill.currency}
+                />
+
+                {preTotalModifiers.length > 0 && (
+                    <div className="flex items-baseline justify-between gap-4">
+                        <dt className="text-muted-foreground">
+                            Adjusted subtotal
+                        </dt>
+                        <dd className="tabular-nums">
+                            {formatMoney(bill.pre_total_cents, bill.currency)}
+                        </dd>
+                    </div>
+                )}
+
                 <div className="flex items-baseline justify-between gap-4">
                     <dt className="text-muted-foreground">Tax</dt>
                     <dd className="tabular-nums">
@@ -141,6 +207,11 @@ export default function ShowBill({ bill }: { bill: BillDetail }) {
                         {formatMoney(bill.tip_cents, bill.currency)}
                     </dd>
                 </div>
+                <ModifierLines
+                    modifiers={postTotalModifiers}
+                    currency={bill.currency}
+                />
+
                 <div className="flex items-baseline justify-between gap-4 text-base font-medium">
                     <dt>Total</dt>
                     <dd className="tabular-nums">

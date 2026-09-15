@@ -45,6 +45,7 @@ class DatabaseSeeder extends Seeder
                 ['description' => 'Latte', 'quantity' => 2, 'unit_price' => '4.50', 'modifiers' => []],
                 ['description' => 'Quiche', 'quantity' => 1, 'unit_price' => '12.00', 'modifiers' => []],
             ],
+            'modifiers' => [],
         ]);
 
         $zuni = $createBill->handle($user, [
@@ -56,6 +57,17 @@ class DatabaseSeeder extends Seeder
                 ['description' => 'Roast chicken for two', 'quantity' => 1, 'unit_price' => '68.00', 'modifiers' => []],
                 ['description' => 'Caesar salad', 'quantity' => 1, 'unit_price' => '16.00', 'modifiers' => []],
                 ['description' => 'House wine, glass', 'quantity' => 3, 'unit_price' => '14.00', 'modifiers' => []],
+            ],
+            // A party of five, so the restaurant adds gratuity itself. It is a
+            // percentage of the discounted subtotal, not a flat amount typed in.
+            'modifiers' => [
+                [
+                    'name' => 'Large-party gratuity',
+                    'calculation_type' => 'percentage',
+                    'operation' => 'add',
+                    'stage_applied_to' => 'post_total',
+                    'value' => '18',
+                ],
             ],
         ]);
 
@@ -74,6 +86,23 @@ class DatabaseSeeder extends Seeder
                     ],
                 ],
                 ['description' => 'Fries', 'quantity' => 2, 'unit_price' => '7.00', 'modifiers' => []],
+            ],
+            // A delivery order: one discount off the food, one flat fee after.
+            'modifiers' => [
+                [
+                    'name' => 'Promo code FIRST10',
+                    'calculation_type' => 'percentage',
+                    'operation' => 'subtract',
+                    'stage_applied_to' => 'pre_total',
+                    'value' => '10',
+                ],
+                [
+                    'name' => 'Delivery fee',
+                    'calculation_type' => 'fixed',
+                    'operation' => 'add',
+                    'stage_applied_to' => 'post_total',
+                    'value' => '4.99',
+                ],
             ],
         ]);
 

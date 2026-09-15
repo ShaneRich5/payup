@@ -25,6 +25,7 @@ export default function EditBill({ bill }: { bill: EditableBill }) {
                     tax: bill.tax,
                     tip: bill.tip,
                     items: bill.items,
+                    modifiers: bill.modifiers,
                 }}
             />
         </>
