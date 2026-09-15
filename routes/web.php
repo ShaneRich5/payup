@@ -46,6 +46,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('recipients.destroy');
 
     Route::get('payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index');
+    Route::get('payment-methods/preview', [PaymentMethodController::class, 'preview'])->name('payment-methods.preview');
     Route::post('payment-methods', [PaymentMethodController::class, 'store'])->name('payment-methods.store');
 
     Route::patch('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])

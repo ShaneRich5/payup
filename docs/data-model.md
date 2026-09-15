@@ -224,6 +224,8 @@ The first payment method a user adds becomes their default automatically — a p
 
 This is the one entity this schema keeps that the earlier reconstructed notes didn't have — those stored a single `payment_method` string directly on each payment request. A dedicated table lets one owner list every provider they accept once, rather than re-entering "Venmo: @shane" on every request they send.
 
+**Preview** (`/payment-methods/preview`) is a private, authenticated view of what the eventual public `PaymentRequest` page ([issue #25](https://github.com/ShaneRich5/payup/issues/25)) will look like, using the owner's real payment methods against a placeholder amount and description they can edit live. No `PaymentRequest` row exists yet — this reads only from `PaymentMethod`, so it works before any bill or request has ever been created. See [`decisions.md`](decisions.md).
+
 ### PaymentRequest
 
 _(Not yet built.)_ A tracked ask: "you owe this much for this bill, here is how to pay me." One per recipient, created when the bill's owner sends it.

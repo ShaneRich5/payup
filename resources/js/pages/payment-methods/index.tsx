@@ -1,5 +1,5 @@
-import { Head, useForm } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Eye, Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
@@ -18,7 +18,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { store } from '@/routes/payment-methods';
+import { preview, store } from '@/routes/payment-methods';
 
 type Props = {
     paymentMethods: PaymentMethodData[];
@@ -45,11 +45,19 @@ export default function PaymentMethods({ paymentMethods, providers }: Props) {
             <Head title="Payment methods" />
 
             <div className="space-y-6">
-                <Heading
-                    variant="small"
-                    title="Payment methods"
-                    description="How people splitting a bill with you can pay you back. These are public handles, not credentials — never enter a password or account number here."
-                />
+                <div className="flex items-start justify-between gap-4">
+                    <Heading
+                        variant="small"
+                        title="Payment methods"
+                        description="How people splitting a bill with you can pay you back. These are public handles, not credentials — never enter a password or account number here."
+                    />
+                    <Button asChild size="sm" variant="outline">
+                        <Link href={preview()}>
+                            <Eye />
+                            Preview
+                        </Link>
+                    </Button>
+                </div>
 
                 {paymentMethods.length > 0 ? (
                     <div className="border-border overflow-hidden rounded-lg border">

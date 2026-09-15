@@ -22,6 +22,35 @@ test('the payment methods page is displayed', function () {
     );
 });
 
+test('guests are redirected to the login page from the preview', function () {
+    $this->get(route('payment-methods.preview'))->assertRedirect(route('login'));
+});
+
+test('the preview page is displayed with the user\'s own payment methods', function () {
+    $user = User::factory()->create();
+    PaymentMethod::factory()->for($user)->default()->create(['handle' => '@mine']);
+
+    $response = $this->actingAs($user)->get(route('payment-methods.preview'));
+
+    $response->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->component('payment-methods/preview')
+            ->has('paymentMethods', 1)
+            ->where('paymentMethods.0.handle', '@mine')
+    );
+});
+
+test('the preview excludes another user\'s payment methods', function () {
+    $user = User::factory()->create();
+    PaymentMethod::factory()->create();
+
+    $response = $this->actingAs($user)->get(route('payment-methods.preview'));
+
+    $response->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page->has('paymentMethods', 0)
+    );
+});
+
 test('a payment method is added', function () {
     $user = User::factory()->create();
 
