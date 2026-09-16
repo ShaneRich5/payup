@@ -18,6 +18,8 @@ export default function CreateBill() {
     const [scannedItems, setScannedItems] = useState<BillItemInput[] | null>(
         null,
     );
+    const [scannedTax, setScannedTax] = useState('');
+    const [scannedTip, setScannedTip] = useState('');
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
     const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(
         null,
@@ -59,10 +61,12 @@ export default function CreateBill() {
             return;
         }
 
-        const items = await scan(receiptFile);
+        const result = await scan(receiptFile);
 
-        if (items && items.length > 0) {
-            setScannedItems(items);
+        if (result && result.items.length > 0) {
+            setScannedItems(result.items);
+            setScannedTax(result.tax);
+            setScannedTip(result.tip);
             setFormKey((key) => key + 1);
             setHasScanned(true);
         }
@@ -138,8 +142,8 @@ export default function CreateBill() {
                 initialValues={{
                     title: '',
                     occurred_on: todayIso(),
-                    tax: '',
-                    tip: '',
+                    tax: scannedTax,
+                    tip: scannedTip,
                     items: scannedItems ?? [blankBillItem()],
                     modifiers: [],
                 }}

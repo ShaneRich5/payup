@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Ocr\FakeReceiptOcrProvider;
 use App\Ocr\ReceiptLineItem;
 use App\Ocr\ReceiptOcrProvider;
+use App\Ocr\ReceiptScanResult;
 use Illuminate\Http\UploadedFile;
 
 test('guests cannot scan a receipt', function () {
@@ -12,14 +13,18 @@ test('guests cannot scan a receipt', function () {
     ])->assertRedirect(route('login'));
 });
 
-test('scanning a receipt returns candidate items shaped for the bill form', function () {
+test('scanning a receipt returns candidate items, tax, and tip shaped for the bill form', function () {
     $user = User::factory()->create();
 
     $fake = app(ReceiptOcrProvider::class);
     expect($fake)->toBeInstanceOf(FakeReceiptOcrProvider::class);
-    $fake->willReturn([
-        new ReceiptLineItem(description: 'Cheeseburger', quantity: 2, unitPriceCents: 1295),
-    ]);
+    $fake->willReturn(new ReceiptScanResult(
+        items: [
+            new ReceiptLineItem(description: 'Cheeseburger', quantity: 2, unitPriceCents: 1295),
+        ],
+        taxCents: 233,
+        tipCents: null,
+    ));
 
     $response = $this->actingAs($user)->postJson(route('receipt-scans.store'), [
         'receipt' => UploadedFile::fake()->image('receipt.jpg'),
@@ -34,6 +39,8 @@ test('scanning a receipt returns candidate items shaped for the bill form', func
                 'modifiers' => [],
             ],
         ],
+        'tax' => '2.33',
+        'tip' => '',
     ]);
 });
 

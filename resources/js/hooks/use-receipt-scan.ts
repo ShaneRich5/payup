@@ -3,14 +3,16 @@ import { useCallback, useState } from 'react';
 import type { BillItemInput } from '@/components/bill-form';
 import { store } from '@/routes/receipt-scans';
 
-type ReceiptScanResponse = {
+export type ReceiptScanResult = {
     items: BillItemInput[];
+    tax: string;
+    tip: string;
 };
 
 export type UseReceiptScanReturn = {
     scanning: boolean;
     error: string | null;
-    scan: (receipt: File) => Promise<BillItemInput[] | null>;
+    scan: (receipt: File) => Promise<ReceiptScanResult | null>;
 };
 
 export function useReceiptScan(): UseReceiptScanReturn {
@@ -21,15 +23,13 @@ export function useReceiptScan(): UseReceiptScanReturn {
     const [error, setError] = useState<string | null>(null);
 
     const scan = useCallback(
-        async (receipt: File): Promise<BillItemInput[] | null> => {
+        async (receipt: File): Promise<ReceiptScanResult | null> => {
             setScanning(true);
             setError(null);
             setData('receipt', receipt);
 
             try {
-                const { items } = (await submit(store())) as ReceiptScanResponse;
-
-                return items;
+                return (await submit(store())) as ReceiptScanResult;
             } catch {
                 setError(
                     "Couldn't read that receipt. Try another photo, or enter items by hand.",

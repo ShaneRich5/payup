@@ -9,8 +9,5 @@ namespace App\Ocr;
  */
 interface ReceiptOcrProvider
 {
-    /**
-     * @return array<int, ReceiptLineItem>
-     */
-    public function extractLineItems(string $imagePath): array;
+    public function scan(string $imagePath): ReceiptScanResult;
 }

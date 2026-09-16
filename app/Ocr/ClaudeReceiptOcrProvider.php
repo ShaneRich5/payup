@@ -17,17 +17,23 @@ use RuntimeException;
 class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
 {
     private const PROMPT = <<<'PROMPT'
-        Read the receipt in this image and list every purchased line item.
+        Read the receipt in this image and list every purchased line item,
+        plus its tax and tip.
 
-        Respond with only a JSON array, no other text, in this exact shape:
-        [{"description": string, "quantity": integer, "unit_price_cents": integer}]
+        Respond with only a JSON object, no other text, in this exact shape:
+        {
+          "items": [{"description": string, "quantity": integer, "unit_price_cents": integer}],
+          "tax_cents": integer or null,
+          "tip_cents": integer or null
+        }
 
         Rules:
-        - One entry per distinct item on the receipt, not per unit purchased.
+        - One items entry per distinct item on the receipt, not per unit purchased.
         - "quantity" is how many of that item were bought (default 1 if unclear).
         - "unit_price_cents" is the price of a single unit, in integer cents.
-        - Do not include tax, tip, subtotal, or total as line items.
-        - If you cannot confidently read a value, make your best guess rather than omitting the item.
+        - Do not include tax, tip, subtotal, or total as line items — report tax and tip separately in "tax_cents" and "tip_cents".
+        - "tax_cents" and "tip_cents" are each null if that line isn't printed on the receipt at all — not if it's merely hard to read.
+        - If you cannot confidently read a value, make your best guess rather than omitting it.
         PROMPT;
 
     public function __construct(
@@ -35,7 +41,7 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
         private readonly string $model,
     ) {}
 
-    public function extractLineItems(string $imagePath): array
+    public function scan(string $imagePath): ReceiptScanResult
     {
         // Detected from the file's bytes, not its path extension: an
         // UploadedFile's real path is PHP's temp-upload file (e.g.
@@ -71,21 +77,26 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
         ])->throw();
 
         $text = (string) data_get($response->json(), 'content.0.text');
+        $decoded = $this->decodeResult($text);
 
-        return array_map(
-            fn (array $item): ReceiptLineItem => new ReceiptLineItem(
-                description: (string) $item['description'],
-                quantity: max(1, (int) $item['quantity']),
-                unitPriceCents: max(0, (int) $item['unit_price_cents']),
+        return new ReceiptScanResult(
+            items: array_map(
+                fn (array $item): ReceiptLineItem => new ReceiptLineItem(
+                    description: (string) $item['description'],
+                    quantity: max(1, (int) $item['quantity']),
+                    unitPriceCents: max(0, (int) $item['unit_price_cents']),
+                ),
+                $decoded['items'],
             ),
-            $this->decodeLineItems($text),
+            taxCents: isset($decoded['tax_cents']) ? max(0, (int) $decoded['tax_cents']) : null,
+            tipCents: isset($decoded['tip_cents']) ? max(0, (int) $decoded['tip_cents']) : null,
         );
     }
 
     /**
-     * @return array<int, array{description: string, quantity: int, unit_price_cents: int}>
+     * @return array{items: array<int, array{description: string, quantity: int, unit_price_cents: int}>, tax_cents: int|null, tip_cents: int|null}
      */
-    private function decodeLineItems(string $text): array
+    private function decodeResult(string $text): array
     {
         try {
             $decoded = json_decode($text, associative: true, flags: JSON_THROW_ON_ERROR);
@@ -93,7 +104,7 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
             throw new RuntimeException('Claude did not return valid JSON for the receipt scan.', previous: $exception);
         }
 
-        if (! is_array($decoded)) {
+        if (! is_array($decoded) || ! is_array($decoded['items'] ?? null)) {
             throw new RuntimeException('Claude returned an unexpected shape for the receipt scan.');
         }
 

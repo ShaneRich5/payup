@@ -9,29 +9,27 @@ namespace App\Ocr;
  */
 class FakeReceiptOcrProvider implements ReceiptOcrProvider
 {
-    /**
-     * @var array<int, ReceiptLineItem>
-     */
-    private array $lineItems;
+    private ReceiptScanResult $result;
 
     public function __construct()
     {
-        $this->lineItems = [
-            new ReceiptLineItem(description: 'Cheeseburger', quantity: 1, unitPriceCents: 1295),
-            new ReceiptLineItem(description: 'Fries', quantity: 1, unitPriceCents: 495),
-        ];
+        $this->result = new ReceiptScanResult(
+            items: [
+                new ReceiptLineItem(description: 'Cheeseburger', quantity: 1, unitPriceCents: 1295),
+                new ReceiptLineItem(description: 'Fries', quantity: 1, unitPriceCents: 495),
+            ],
+            taxCents: 144,
+            tipCents: null,
+        );
     }
 
-    /**
-     * @param  array<int, ReceiptLineItem>  $lineItems
-     */
-    public function willReturn(array $lineItems): void
+    public function willReturn(ReceiptScanResult $result): void
     {
-        $this->lineItems = $lineItems;
+        $this->result = $result;
     }
 
-    public function extractLineItems(string $imagePath): array
+    public function scan(string $imagePath): ReceiptScanResult
     {
-        return $this->lineItems;
+        return $this->result;
     }
 }

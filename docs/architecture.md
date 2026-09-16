@@ -45,7 +45,7 @@ Routes stay defined in PHP, and a renamed route becomes a TypeScript compile err
 
 The OCR provider is not chosen yet, and the first choice will probably not be the last — accuracy, cost, and latency will all look different once run against real receipts.
 
-So OCR lives behind a single interface with one job: take an image, return candidate line items. The provider is swappable without touching the bill-creation flow, and it can be faked in tests so the suite never makes a network call or pays per request.
+So OCR lives behind a single interface with one job: take an image, return candidate line items plus whatever tax and tip were printed on the receipt. The provider is swappable without touching the bill-creation flow, and it can be faked in tests so the suite never makes a network call or pays per request.
 
 OCR output is always treated as a _suggestion_. It flows into the editable line-item UI, never straight into a finalized bill.
 
