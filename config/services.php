@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'ocr' => [
+        'driver' => env('OCR_DRIVER', 'fake'),
+        'anthropic' => [
+            'key' => env('ANTHROPIC_API_KEY'),
+            'model' => env('ANTHROPIC_OCR_MODEL', 'claude-sonnet-5'),
+        ],
+    ],
+
 ];

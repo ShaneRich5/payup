@@ -6,6 +6,7 @@ use App\Http\Controllers\BillRecipientController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PaymentRequestController;
 use App\Http\Controllers\PreviewLinkController;
+use App\Http\Controllers\ReceiptScanController;
 use App\Http\Controllers\RecipientController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('bills/create', [BillController::class, 'create'])->name('bills.create');
     Route::post('bills', [BillController::class, 'store'])->name('bills.store');
+
+    Route::post('receipt-scans', [ReceiptScanController::class, 'store'])->name('receipt-scans.store');
 
     Route::get('bills/{bill}', [BillController::class, 'show'])
         ->whereUlid('bill')
