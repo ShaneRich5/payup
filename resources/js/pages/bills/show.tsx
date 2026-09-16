@@ -1,5 +1,5 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { Pencil, Plus, Send, X } from 'lucide-react';
+import { Pencil, Plus, Send, SplitIcon, X } from 'lucide-react';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import type {
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatMoney } from '@/lib/utils';
 import { edit } from '@/routes/bills';
+import { index as billSplits } from '@/routes/bills/splits';
 import {
     destroy as removeRecipient,
     store as addRecipient,
@@ -47,6 +48,7 @@ type BillRecipient = {
     id: string;
     name: string;
     is_reachable: boolean;
+    allocated_cents: number;
 };
 
 type BillDetail = {
@@ -59,6 +61,7 @@ type BillDetail = {
     tax_cents: number;
     tip_cents: number;
     total_cents: number;
+    unassigned_cents: number;
     items: BillItem[];
     modifiers: BillModifier[];
     recipients: BillRecipient[];
@@ -245,12 +248,24 @@ export default function ShowBill({
             </dl>
 
             <section className="mt-10 space-y-4">
-                <div>
-                    <h2 className="text-base font-medium">Splitting between</h2>
-                    <p className="text-muted-foreground text-sm">
-                        People you add here are saved, so you can reuse them on
-                        your next bill.
-                    </p>
+                <div className="flex items-start justify-between gap-4">
+                    <div>
+                        <h2 className="text-base font-medium">
+                            Splitting between
+                        </h2>
+                        <p className="text-muted-foreground text-sm">
+                            People you add here are saved, so you can reuse them
+                            on your next bill.
+                        </p>
+                    </div>
+                    {bill.recipients.length > 0 && (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={billSplits(bill.id)}>
+                                <SplitIcon />
+                                Assign items
+                            </Link>
+                        </Button>
+                    )}
                 </div>
 
                 {bill.recipients.length === 0 ? (
@@ -258,38 +273,57 @@ export default function ShowBill({
                         Nobody on this bill yet.
                     </p>
                 ) : (
-                    <ul className="flex flex-wrap gap-2">
-                        {bill.recipients.map((recipient) => (
-                            <li key={recipient.id}>
-                                <span className="bg-muted flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-sm">
-                                    {recipient.name}
-                                    {!recipient.is_reachable && (
-                                        <span
-                                            className="text-muted-foreground text-xs"
-                                            title="No email or phone saved"
+                    <>
+                        <ul className="flex flex-wrap gap-2">
+                            {bill.recipients.map((recipient) => (
+                                <li key={recipient.id}>
+                                    <span className="bg-muted flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-sm">
+                                        {recipient.name}
+                                        <span className="tabular-nums">
+                                            {formatMoney(
+                                                recipient.allocated_cents,
+                                                bill.currency,
+                                            )}
+                                        </span>
+                                        {!recipient.is_reachable && (
+                                            <span
+                                                className="text-muted-foreground text-xs"
+                                                title="No email or phone saved"
+                                            >
+                                                (link only)
+                                            </span>
+                                        )}
+                                        <Link
+                                            href={removeRecipient([
+                                                bill.id,
+                                                recipient.id,
+                                            ])}
+                                            as="button"
+                                            preserveScroll
+                                            className="hover:bg-background rounded-full p-1"
                                         >
-                                            (link only)
-                                        </span>
-                                    )}
-                                    <Link
-                                        href={removeRecipient([
-                                            bill.id,
-                                            recipient.id,
-                                        ])}
-                                        as="button"
-                                        preserveScroll
-                                        className="hover:bg-background rounded-full p-1"
-                                    >
-                                        <X className="size-3.5" />
-                                        <span className="sr-only">
-                                            Remove {recipient.name} from this
-                                            bill
-                                        </span>
-                                    </Link>
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
+                                            <X className="size-3.5" />
+                                            <span className="sr-only">
+                                                Remove {recipient.name} from
+                                                this bill
+                                            </span>
+                                        </Link>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+
+                        {bill.unassigned_cents > 0 && (
+                            <p className="text-muted-foreground text-sm">
+                                {formatMoney(
+                                    bill.unassigned_cents,
+                                    bill.currency,
+                                )}{' '}
+                                of items isn't assigned to anyone — you're
+                                covering that.
+                            </p>
+                        )}
+                    </>
                 )}
 
                 <Form
@@ -341,8 +375,9 @@ export default function ShowBill({
                 <div>
                     <h2 className="text-base font-medium">Payment requests</h2>
                     <p className="text-muted-foreground text-sm">
-                        Everyone on this bill gets asked for an equal share.
-                        Assigning specific items to specific people comes later.
+                        Everyone is asked for what they were assigned, plus
+                        their share of tax, tip, and any fees. People with
+                        nothing assigned yet are skipped.
                     </p>
                 </div>
 

@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Bill;
+use App\Models\BillItem;
+use App\Models\BillItemSplit;
 use App\Models\Recipient;
 use App\Models\User;
 
@@ -146,6 +148,23 @@ test('removing someone from a bill keeps them in the address book', function () 
 
     expect($bill->recipients()->count())->toBe(0);
     $this->assertModelExists($recipient);
+});
+
+test('removing someone from a bill takes their assigned items with them', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create();
+    $item = BillItem::factory()->for($bill)->create(['total_cents' => 1000]);
+    [$leaving, $staying] = Recipient::factory()->for($user, 'owner')->count(2)->create()->all();
+    $bill->recipients()->attach([$leaving->id, $staying->id]);
+
+    $item->splits()->create(['recipient_id' => $leaving->id, 'amount_cents' => 500]);
+    $item->splits()->create(['recipient_id' => $staying->id, 'amount_cents' => 500]);
+
+    $this->actingAs($user)
+        ->delete(route('bills.recipients.destroy', [$bill, $leaving]))
+        ->assertRedirect();
+
+    expect(BillItemSplit::sole()->recipient_id)->toBe($staying->id);
 });
 
 test('people cannot be added to a bill owned by someone else', function () {

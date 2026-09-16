@@ -84,7 +84,7 @@ A negative pool (a promo bigger than the fees) allocates identically — the flo
 Two edge cases worth knowing:
 
 - **Nobody was assigned an item, but the bill has a fee.** Proportional allocation would divide by zero, so the pool is split equally instead.
-- **Only part of the bill's items are assigned.** The whole pool is still allocated across whoever is on the list, so the returned amounts total the assigned items plus the entire pool — not the bill total. The caller is expected to assign every item before generating requests; nothing enforces that yet ([issue #9](https://github.com/ShaneRich5/payup/issues/9)).
+- **Only part of the bill's items are assigned.** The whole pool is still allocated across whoever is on the list, so the returned amounts total the assigned items plus the entire pool — not the bill total. The difference is the unassigned items, and the owner covers them. This is deliberate rather than an error: it lets an organizer knowingly pick up a dish. Both the bill page and the assignment page show the unassigned remainder so it is never silent.
 
 ## Cases that must be tested
 
@@ -98,12 +98,9 @@ Two edge cases worth knowing:
 - A percentage that lands on a fraction of a cent (8.25% of $3.33) rounds once, to the nearest cent.
 - A bill-level pool allocated across recipients sums to exactly the bill total, for a fee and for a discount.
 - The same allocation run twice, with the recipients in a different order, gives the same person the extra cent.
-
-Not yet applicable, pending [`BillItemSplit`](data-model.md) ([issue #9](https://github.com/ShaneRich5/payup/issues/9)):
-
-- Sum of one item's splits equals that item's `total_cents` for an equal split.
-- An uneven number of people against an item whose price isn't evenly divisible.
-- Whether an intentional over- or under-allocation is rejected or allowed (see the open question in [`decisions.md`](decisions.md)).
+- Sum of one item's splits equals that item's `total_cents` for an equal split, including an item whose price isn't evenly divisible by the number of people on it.
+- Recipients are asked for their own assigned items plus a share of the pool proportional to those items — not an equal cut.
+- An item assigned to nobody is billed to nobody.
 
 ## Splits are stored, not derived
 

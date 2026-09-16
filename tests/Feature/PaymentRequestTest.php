@@ -1,13 +1,41 @@
 <?php
 
+use App\Actions\AllocateBillTotal;
 use App\Models\Bill;
+use App\Models\BillItem;
 use App\Models\PaymentMethod;
 use App\Models\PaymentRequest;
 use App\Models\Recipient;
 use App\Models\User;
 use App\PaymentProvider;
 use App\PaymentRequestStatus;
+use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia;
+
+/**
+ * Put one item worth `$totalCents` on the bill and split it evenly between the
+ * given recipients, the way the assignment page would.
+ *
+ * @param  Collection<int, Recipient>  $recipients
+ */
+function assignEvenly(Bill $bill, Collection $recipients, int $totalCents): BillItem
+{
+    $item = BillItem::factory()->for($bill)->create(['total_cents' => $totalCents]);
+
+    $shares = app(AllocateBillTotal::class)->allocate(
+        $totalCents,
+        array_fill_keys($recipients->pluck('id')->all(), 1),
+    );
+
+    foreach ($shares as $recipientId => $amountCents) {
+        $item->splits()->create([
+            'recipient_id' => $recipientId,
+            'amount_cents' => $amountCents,
+        ]);
+    }
+
+    return $item;
+}
 
 test('guests cannot send payment requests', function () {
     $bill = Bill::factory()->create();
@@ -18,7 +46,7 @@ test('guests cannot send payment requests', function () {
     $this->assertDatabaseCount('payment_requests', 0);
 });
 
-test('sending requests creates one per recipient for an equal share of the bill', function () {
+test('sending requests creates one per recipient for what they were assigned', function () {
     $user = User::factory()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
@@ -26,6 +54,7 @@ test('sending requests creates one per recipient for an equal share of the bill'
     ]);
     $recipients = Recipient::factory()->for($user, 'owner')->count(3)->create();
     $bill->recipients()->attach($recipients);
+    assignEvenly($bill, $recipients, 3000);
 
     $response = $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
 
@@ -50,6 +79,7 @@ test('sending requests again skips recipients who already have one', function ()
     $bill = Bill::factory()->for($user, 'owner')->create();
     $recipients = Recipient::factory()->for($user, 'owner')->count(2)->create();
     $bill->recipients()->attach($recipients);
+    assignEvenly($bill, $recipients, 2000);
 
     $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
     $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
@@ -62,16 +92,75 @@ test('a new recipient added later gets a request without disturbing existing one
     $bill = Bill::factory()->for($user, 'owner')->create();
     $first = Recipient::factory()->for($user, 'owner')->create();
     $bill->recipients()->attach($first);
+    assignEvenly($bill, collect([$first]), 1000);
 
     $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
     $existingToken = PaymentRequest::sole()->token;
 
     $second = Recipient::factory()->for($user, 'owner')->create();
     $bill->recipients()->attach($second);
+    assignEvenly($bill, collect([$second]), 1000);
     $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
 
     $this->assertDatabaseCount('payment_requests', 2);
     expect(PaymentRequest::where('recipient_id', $first->id)->sole()->token)->toBe($existingToken);
+});
+
+test('each recipient is asked for their own items plus a proportional share of the rest', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create([
+        'subtotal_cents' => 3000,
+        'total_cents' => 3600,
+    ]);
+    [$alex, $jordan] = Recipient::factory()->for($user, 'owner')->count(2)->create()->all();
+    $bill->recipients()->attach([$alex->id, $jordan->id]);
+
+    $expensive = BillItem::factory()->for($bill)->create(['total_cents' => 2000]);
+    $expensive->splits()->create(['recipient_id' => $alex->id, 'amount_cents' => 2000]);
+
+    $cheap = BillItem::factory()->for($bill)->create(['total_cents' => 1000]);
+    $cheap->splits()->create(['recipient_id' => $jordan->id, 'amount_cents' => 1000]);
+
+    $this->actingAs($user)->post(route('bills.payment-requests.store', $bill))
+        ->assertSessionHasNoErrors();
+
+    // The $600 pool splits 2:1, following what each of them ordered.
+    expect(PaymentRequest::where('recipient_id', $alex->id)->sole()->amount_cents)->toBe(2400);
+    expect(PaymentRequest::where('recipient_id', $jordan->id)->sole()->amount_cents)->toBe(1200);
+});
+
+test('a recipient with nothing assigned is skipped rather than asked for nothing', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create([
+        'subtotal_cents' => 1000,
+        'total_cents' => 1000,
+    ]);
+    [$alex, $jordan] = Recipient::factory()->for($user, 'owner')->count(2)->create()->all();
+    $bill->recipients()->attach([$alex->id, $jordan->id]);
+    assignEvenly($bill, collect([$alex]), 1000);
+
+    $this->actingAs($user)->post(route('bills.payment-requests.store', $bill))
+        ->assertSessionHasNoErrors();
+
+    expect(PaymentRequest::sole()->recipient_id)->toBe($alex->id);
+});
+
+test('unassigned items are not billed to anyone', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create([
+        'subtotal_cents' => 3000,
+        'total_cents' => 3000,
+    ]);
+    $recipient = Recipient::factory()->for($user, 'owner')->create();
+    $bill->recipients()->attach($recipient);
+
+    assignEvenly($bill, collect([$recipient]), 1000);
+    BillItem::factory()->for($bill)->create(['total_cents' => 2000]);
+
+    $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
+
+    // Their own item only — the owner covers the $20.00 nobody claimed.
+    expect(PaymentRequest::sole()->amount_cents)->toBe(1000);
 });
 
 test('a bill with no recipients sends nothing', function () {

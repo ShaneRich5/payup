@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read Bill $bill
  * @property-read Collection<int, BillItemModifier> $modifiers
+ * @property-read Collection<int, BillItemSplit> $splits
  */
 #[Fillable(['description', 'quantity', 'unit_price_cents', 'total_cents'])]
 class BillItem extends Model
@@ -44,6 +45,17 @@ class BillItem extends Model
     public function modifiers(): HasMany
     {
         return $this->hasMany(BillItemModifier::class);
+    }
+
+    /**
+     * Who this item was assigned to, and for how much each. Replaced wholesale
+     * whenever the assignment changes — see BillItemSplitController.
+     *
+     * @return HasMany<BillItemSplit, $this>
+     */
+    public function splits(): HasMany
+    {
+        return $this->hasMany(BillItemSplit::class);
     }
 
     /**

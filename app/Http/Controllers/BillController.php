@@ -14,8 +14,10 @@ use App\Models\BillModifier;
 use App\Models\PaymentRequest;
 use App\Models\Recipient;
 use App\PaymentProvider;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -73,7 +75,13 @@ class BillController extends Controller
      */
     public function show(Request $request, string $bill): Response
     {
-        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'modifiers', 'recipients', 'paymentRequests.recipient');
+        $found = $this->findOwnBill($request, $bill)
+            ->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient');
+
+        $allocated = $found->items
+            ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)
+            ->groupBy('recipient_id')
+            ->map(fn (Collection $splits): int => (int) $splits->sum('amount_cents'));
 
         return Inertia::render('bills/show', [
             'bill' => [
@@ -107,10 +115,14 @@ class BillController extends Controller
                     'value' => $this->modifierValue($modifier),
                     'amount_cents' => $modifier->amount_cents,
                 ]),
+                'unassigned_cents' => (int) $found->items
+                    ->filter(fn (BillItem $item): bool => $item->splits->isEmpty())
+                    ->sum('total_cents'),
                 'recipients' => $found->recipients->map(fn (Recipient $recipient): array => [
                     'id' => $recipient->id,
                     'name' => $recipient->name,
                     'is_reachable' => $recipient->isReachable(),
+                    'allocated_cents' => $allocated->get($recipient->id, 0),
                 ]),
                 'payment_requests' => $found->paymentRequests->map(fn (PaymentRequest $paymentRequest): array => [
                     'id' => $paymentRequest->id,

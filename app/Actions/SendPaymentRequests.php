@@ -3,8 +3,11 @@
 namespace App\Actions;
 
 use App\Models\Bill;
+use App\Models\BillItem;
 use App\Models\PaymentRequest;
+use App\Models\Recipient;
 use App\PaymentRequestStatus;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -14,38 +17,48 @@ class SendPaymentRequests
 
     /**
      * Generate one payment request per recipient on the bill who doesn't
-     * already have one, for an equal share of the bill.
+     * already have one, for what they were actually assigned.
      *
-     * There is no `BillItemSplit` yet ([issue #9](https://github.com/ShaneRich5/payup/issues/9)),
-     * so there's no record of who was assigned which item — every recipient on
-     * the bill is asked for an equal share of everything, item costs included.
-     * Once item splits exist, the item-subtotal share passed into the
-     * allocator becomes real per-recipient assignments instead of an equal
-     * split; the bill-level pool (modifiers, tax, tip) keeps allocating
-     * proportionally to that share either way.
+     * Each recipient's item total comes from their `BillItemSplit` rows; the
+     * bill-level pool (both modifier stages, tax, tip) is then allocated on top
+     * in proportion to that total. Items nobody was assigned are not requested
+     * from anyone — the owner covers them. See docs/split-math.md.
      *
-     * Recipients who already have a request for this bill are skipped rather
-     * than reissued — the database enforces one request per (bill, recipient)
-     * for now. See docs/decisions.md.
+     * Two kinds of recipient are skipped:
+     *
+     * - those who already have a request for this bill, since the database
+     *   enforces one request per (bill, recipient) and there is no reissue path;
+     * - those with nothing assigned yet, because that same constraint would
+     *   make a $0 request permanent and block ever billing them properly once
+     *   they do have items. A later send picks them up.
      *
      * @return Collection<int, PaymentRequest>
      */
     public function handle(Bill $bill): Collection
     {
         return DB::transaction(function () use ($bill): Collection {
-            $bill->loadMissing('recipients');
+            $bill->loadMissing('items.splits', 'recipients');
+
+            $splitTotals = $bill->items
+                ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)
+                ->groupBy('recipient_id')
+                ->map(fn (Collection $splits): int => (int) $splits->sum('amount_cents'));
 
             $existingRecipientIds = $bill->paymentRequests()->pluck('recipient_id');
-            $pendingRecipients = $bill->recipients->whereNotIn('id', $existingRecipientIds);
+
+            $pendingRecipients = $bill->recipients
+                ->whereNotIn('id', $existingRecipientIds)
+                ->filter(fn (Recipient $recipient): bool => $splitTotals->get($recipient->id, 0) > 0);
 
             if ($pendingRecipients->isEmpty()) {
                 return new Collection;
             }
 
-            $itemShares = $this->allocator->allocate(
-                $bill->subtotal_cents,
-                $pendingRecipients->pluck('id')->mapWithKeys(fn (string $id): array => [$id => 1])->all(),
-            );
+            $itemShares = $pendingRecipients
+                ->mapWithKeys(fn (Recipient $recipient): array => [
+                    $recipient->id => $splitTotals->get($recipient->id, 0),
+                ])
+                ->all();
 
             $amounts = $this->allocator->handle($bill, $itemShares);
 

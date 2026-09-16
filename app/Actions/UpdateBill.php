@@ -13,9 +13,15 @@ class UpdateBill
 
     /**
      * Items (and their modifiers) are replaced wholesale rather than matched up
-     * by id. Nothing references a bill item yet, so no identity is worth
-     * preserving, and accepting ids from the client would mean guarding against
-     * ids belonging to someone else's bill. Revisit when item splits land.
+     * by id, since accepting ids from the client would mean guarding against
+     * ids belonging to someone else's bill.
+     *
+     * The cost is that an item's splits are deleted along with it (they cascade
+     * off `bill_items`), so correcting a bill clears who was assigned what and
+     * the owner re-assigns afterwards. Matching items up by id to preserve
+     * assignments only helps when an item survives an edit unchanged, which is
+     * not worth the identity-guarding it would require until editing a
+     * fully-assigned bill turns out to be common.
      *
      * Bill-level modifiers are replaced the same way and for the same reason.
      *

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BillController;
+use App\Http\Controllers\BillItemSplitController;
 use App\Http\Controllers\BillRecipientController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PaymentRequestController;
@@ -31,6 +32,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('bills/{bill}', [BillController::class, 'update'])
         ->whereUlid('bill')
         ->name('bills.update');
+
+    Route::get('bills/{bill}/splits', [BillItemSplitController::class, 'index'])
+        ->whereUlid('bill')
+        ->name('bills.splits.index');
+
+    Route::patch('bills/{bill}/items/{item}/splits', [BillItemSplitController::class, 'update'])
+        ->whereUlid(['bill', 'item'])
+        ->name('bills.items.splits.update');
 
     Route::post('bills/{bill}/recipients', [BillRecipientController::class, 'store'])
         ->whereUlid('bill')
