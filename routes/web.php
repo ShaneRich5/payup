@@ -10,6 +10,9 @@ use App\Http\Controllers\ReceiptScanController;
 use App\Http\Controllers\RecipientController;
 use Illuminate\Support\Facades\Route;
 
+// Health check for monitoring and load balancers
+Route::get('health', fn () => response()->json(['status' => 'ok'], 200));
+
 Route::inertia('/', 'welcome')->name('home');
 
 // Public: no auth, opened by whoever was sent the link.
