@@ -8,28 +8,38 @@ This guide covers setting up the GitHub Actions pipeline for building and deploy
 - Slack workspace access to create webhooks
 - DigitalOcean account with Dokku instance (for deployment, covered in #32)
 
-## Step 1: Setup Slack Webhook for Build Notifications
+## Step 1: Setup Official Slack GitHub App
 
-### Create a Slack Webhook
+### Install the GitHub App in Slack
 
-1. Go to your Slack workspace settings: https://api.slack.com/apps
-2. Click "Create New App" → "From scratch"
-3. Name: `PayUp CI/CD`
-4. Choose your workspace
-5. In the left sidebar, click "Incoming Webhooks"
-6. Toggle "Activate Incoming Webhooks" to ON
-7. Click "Add New Webhook to Workspace"
-8. Select the channel where you want build notifications (e.g., `#deployments`)
-9. Copy the Webhook URL
+1. Go to: https://slack.com/apps/A0F7YS2SZ-github
+2. Click "Add to Slack"
+3. Select your workspace
+4. Click "Allow"
+5. The bot will be added to your workspace
 
-### Add Secret to GitHub
+### Subscribe to Build Notifications
 
-1. Go to your GitHub repository: https://github.com/ShaneRich5/payup
-2. Settings → Secrets and variables → Actions
-3. Click "New repository secret"
-4. Name: `SLACK_WEBHOOK_URL`
-5. Value: Paste the webhook URL from step 9 above
-6. Click "Add secret"
+1. In Slack, go to your `#deployments` channel (or create one)
+2. Run: `/github subscribe ShaneRich5/payup check-runs`
+   - This subscribes to GitHub Actions workflow runs
+3. Run: `/github subscribe ShaneRich5/payup pulls`
+   - (Optional) Also subscribe to PR updates
+
+### Configure Event Preferences (Optional)
+
+1. In Slack, run: `/github settings`
+2. Customize which events trigger notifications:
+   - Only show failures: `/github subscribe ShaneRich5/payup check-runs --failures`
+   - Show all statuses: `/github subscribe ShaneRich5/payup check-runs`
+
+### How It Works
+
+The official GitHub app will automatically post to your channel with:
+- Build status (✅ success or ❌ failure)
+- Commit information
+- Build logs link
+- Branch information
 
 ## Step 2: Enable Container Registry Push
 
