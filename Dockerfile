@@ -7,7 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY resources ./resources
-COPY vite.config.ts tailwind.config.js ./
+COPY vite.config.ts tsconfig.json postcss.config.js ./
 RUN npm run build
 
 # PHP stage
