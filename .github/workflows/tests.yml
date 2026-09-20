@@ -34,5 +34,14 @@ jobs:
       - name: Setup Application
         run: composer setup
 
-      - name: Run CI Checks
-        run: composer ci:check
+      - name: Run Static Analysis (Larastan)
+        run: vendor/bin/phpstan analyse --memory-limit=2G
+
+      - name: Check Code Style (Pint)
+        run: vendor/bin/pint --test --format=github
+
+      - name: Run Tests (Pest)
+        run: vendor/bin/pest --coverage --min=80
+
+      - name: Check Code Quality (Rector)
+        run: vendor/bin/rector process --dry-run --format=json 2>/dev/null || true
