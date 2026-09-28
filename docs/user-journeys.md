@@ -1,0 +1,92 @@
+# User journeys
+
+Who uses Payup, what they are trying to get done, and which screens carry the weight. Written to inform design work, so every step names the screen and its route.
+
+Everything described as built is what the code does today. Gaps are marked and linked.
+
+## The two roles
+
+**The organizer** paid the bill and wants their money back without chasing anyone. They are signed in and see every screen behind auth.
+
+**The payer** never signs in. They arrive from a link someone pasted into a group chat, on a phone, and they see exactly one screen: `/pay/{token}`.
+
+That asymmetry sets the design priority. The organizer is invested and will forgive a rough screen. The payer has no investment, no account, and no context — if that one screen looks untrustworthy or confusing, they close it. A merchant role is scoped but not built ([#17](https://github.com/ShaneRich5/payup/issues/17)).
+
+## Organizer stories
+
+| As the organizer I want to… | Today |
+| --- | --- |
+| Enter a bill quickly while still at the table | Built — `/bills/create` |
+| Photograph the receipt instead of typing it | Built — `POST /receipt-scans`; `OCR_DRIVER` defaults to `fake`, so it is unproven against real receipts. Re-scan and image preview: [#30](https://github.com/ShaneRich5/payup/issues/30) |
+| Reuse the same people across bills | Built — `/recipients`, an address book, not per-bill retyping |
+| Record who had what | Built — `/bills/{bill}/splits`, even division per item |
+| Take a share of a dish I shared | **Not built** — [#49](https://github.com/ShaneRich5/payup/issues/49). The organizer can only cover a whole item by leaving it unassigned |
+| Charge uneven shares of one item | **Not built** — [#50](https://github.com/ShaneRich5/payup/issues/50) (shares), [#27](https://github.com/ShaneRich5/payup/issues/27) (exact amounts) |
+| Let one person cover tax and tip | **Not built** — [#28](https://github.com/ShaneRich5/payup/issues/28) |
+| Cap what someone pays when they are short | **Not built** — [#51](https://github.com/ShaneRich5/payup/issues/51) |
+| Ask each person for exactly their share | Built — `POST /bills/{bill}/payment-requests` |
+| Tell them, without leaving the app | **Not built** — no notification channel ([#19](https://github.com/ShaneRich5/payup/issues/19)). Copy each link and paste it yourself |
+| See who has paid | Built — request statuses, updated by hand via `mark-paid` |
+| Trust the arithmetic | Built — see [`split-math.md`](split-math.md) — except that a second send charges tax, tip and fees again ([#48](https://github.com/ShaneRich5/payup/issues/48)) |
+
+## Payer stories
+
+| As the payer I want to… | Today |
+| --- | --- |
+| See what I owe without making an account | Built — `/pay/{token}`, public and unauthenticated |
+| See what I am paying *for* | **Thin** — the page shows the bill's title and total, never the items behind it. The commonest question a payer has is the one the screen does not answer |
+| Pay with an app I actually have | Built — every method the organizer accepts, each a deep link with the amount and note pre-filled |
+| Know the organizer got it | **Partial** — the page only says "paid" after the organizer marks it themselves |
+
+## Journey 1 — First run
+
+1. `/` — the welcome page, then `/register`. Email and password; passkeys and two-factor are available afterwards under `/settings/security`.
+2. `/payment-methods` — add a handle, such as a Venmo username. The first method added becomes the default automatically.
+3. `/payment-methods/preview` — see the payer's page with a placeholder amount, before any bill exists. **Share this preview** mints a real public link at `/preview/{token}`.
+4. `/recipients` — add the people you split with regularly.
+
+**Friction worth designing away:** a new account lands on an empty bills list, and nothing steers it toward adding a payment method first. Requests can be sent without one, and the payer's page then reads "hasn't added a payment method yet" — a dead end created several steps earlier.
+
+## Journey 2 — The main loop, dinner to paid
+
+1. **Enter the bill** — `/bills/create`. Photograph the receipt or type the items. Extracted items are always editable; correcting them is the expected path, not a failure. Tax and tip are flat amounts read off the receipt. Per-item extras and bill-level fees or promos can be added here.
+2. **Check it over** — `/bills/{bill}`. Totals, the people on the bill, and inline adding of recipients.
+3. **Assign** — `/bills/{bill}/splits`. Pick a person, tap the items that were theirs. A running unassigned remainder is shown; whatever stays unassigned is the organizer's to cover, deliberately, and is never treated as an error.
+4. **Send** — back on `/bills/{bill}`. One request per person who has something assigned. Each amount is their assigned items plus a proportional share of tax, tip and fees, frozen at that moment.
+5. **Deliver** — copy each link and paste it into the group chat. Payup does not send anything.
+6. **They pay** — the payer opens `/pay/{token}`, which flips the request to Viewed, and taps a method. Their payment app opens with the amount and note filled in. The money moves outside Payup.
+7. **Close it out** — the organizer marks the request paid, optionally recording which method was used.
+
+**Where this loop breaks today:** delivery is manual (step 5); the organizer cannot hold a share of a shared dish ([#49](https://github.com/ShaneRich5/payup/issues/49)); editing a bill after assigning clears the splits, because items are replaced rather than matched by id; and sending in two batches double-charges the tax, tip and fees pool ([#48](https://github.com/ShaneRich5/payup/issues/48)).
+
+## Journey 3 — The payer, one screen, under a minute
+
+A payer arrives with no context, from a chat thread, on a phone, probably still at the table. Their questions, in the order they ask them:
+
+1. How much? — answered, and it should be the loudest thing on the screen.
+2. Who is this for? — answered by name and initials.
+3. What is it for? — only the bill's title. Their share of the items, and of tax and tip, is known by the server but never shown.
+4. Can I pay the way I normally do? — answered, with the default method first.
+5. Am I done? — not really; nothing confirms receipt until the organizer marks it.
+
+Questions 3 and 5 are where this screen loses trust, and both are design problems more than engineering ones.
+
+## Journey 4 — Rehearsal, before any bill exists
+
+`/payment-methods/preview` renders the payer's view with an amount the organizer types in, and can mint a public `/preview/{token}` from it. A preview carries an amount and a description only — no recipient, no status, nothing owed. It exists so the organizer can see what they are about to send, and so a single link can collect for something that was never a restaurant bill.
+
+## Journey 5 — Chasing and closing out
+
+`Sent → Viewed → Paid`, or `Cancelled`. A cancelled request keeps its row so the bill's history stays honest. `PartiallyPaid` and `Expired` exist in `PaymentRequestStatus` but nothing sets them today. There are no reminders and no activity history beyond the timestamps on the request itself.
+
+## What this means for the redesign
+
+- **The pay page is the front door.** It is the only screen a non-user ever sees, and it is judged in a noisy group chat on a small screen. It has to look trustworthy instantly, and it should answer "what am I paying for".
+- **The assign-items screen is where the real work happens.** It is the one screen with a task rather than a summary, so tap targets, density and the running remainder matter more than decoration.
+- **Amounts are the content.** They deserve a deliberate typographic treatment and tabular figures, at a size that reads when a phone is held across a table.
+- **Status has to be glanceable** in the requests list, and must not rest on color alone — both for accessibility and because the status list will grow.
+- **Empty states are the onboarding.** No bills, no recipients, no payment methods: each one is the best chance to point at the next useful step.
+
+## Not modeled, on purpose
+
+Payup never moves money and never keeps a running balance between people. There is no cross-bill "Alex owes you $34" view. A bill, its totals, and the status of its requests are the whole of it — see [`decisions.md`](decisions.md).

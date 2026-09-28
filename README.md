@@ -91,6 +91,7 @@ php artisan test --compact --filter=splitsEqually
 
 | Document                                       | Contents                                              |
 | ---------------------------------------------- | ----------------------------------------------------- |
+| [`docs/user-journeys.md`](docs/user-journeys.md) | Who uses Payup, what they need, and the screens each journey touches |
 | [`docs/data-model.md`](docs/data-model.md)     | ERD and entity reference                              |
 | [`docs/split-math.md`](docs/split-math.md)     | How amounts, shares, and rounding are calculated      |
 | [`docs/architecture.md`](docs/architecture.md) | How the web app, API, and future clients fit together |
