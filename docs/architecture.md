@@ -7,7 +7,7 @@ Payup is a Laravel monolith serving a React SPA through Inertia. There is no sep
 ```
 Browser (React 19 + TS)
     |  Inertia page visits — props in, no REST layer
-Laravel 13 (PHP 8.4)
+Laravel 13 (PHP 8.5)
     |
     +-- Actions / services  <-- all business logic lives here
     +-- Eloquent models

@@ -36,7 +36,7 @@ The stub pages come first deliberately. Workshopping the item-review and shared-
 
 | Layer           | Choice                                                        |
 | --------------- | ------------------------------------------------------------- |
-| Backend         | Laravel 13 (PHP 8.4)                                          |
+| Backend         | Laravel 13 (PHP 8.5)                                          |
 | Frontend        | React 19 + Inertia v3, TypeScript                             |
 | Styling         | Tailwind CSS v4, Radix UI primitives                          |
 | Routing (typed) | Laravel Wayfinder                                             |
@@ -49,7 +49,7 @@ The stub pages come first deliberately. Workshopping the item-review and shared-
 
 ## Getting started
 
-Requires PHP 8.4+, Composer, and Node.
+Requires PHP 8.5+, Composer, and Node.
 
 ```bash
 git clone git@github.com:ShaneRich5/payup.git
