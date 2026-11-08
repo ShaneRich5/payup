@@ -79,10 +79,12 @@ export const Headings: Story = {
                 description="Update your name and email address"
             />
             <div className="flex items-center gap-2">
-                <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md">
-                    <AppLogoIcon className="size-5 fill-current" />
+                <div className="bg-primary text-primary-foreground flex size-7.5 items-center justify-center rounded-[9px]">
+                    <AppLogoIcon className="size-4" />
                 </div>
-                <span className="text-sm font-semibold">Payup</span>
+                <span className="text-xl font-extrabold tracking-tight">
+                    Payup
+                </span>
             </div>
         </div>
     ),
@@ -102,7 +104,7 @@ export const PayableMethods: Story = {
 
 export const PaymentRequestRows: Story = {
     render: () => (
-        <ul className="max-w-2xl space-y-2">
+        <ul className="flex max-w-md flex-col gap-2.5">
             {requests.map((request) => (
                 <PaymentRequestRow
                     key={request.id}
@@ -117,7 +119,7 @@ export const PaymentRequestRows: Story = {
 
 export const PaymentMethodRows: Story = {
     render: () => (
-        <div className="max-w-2xl rounded-lg border">
+        <ul className="bg-card max-w-lg overflow-hidden rounded-xl border">
             {methods.map((method) => (
                 <PaymentMethodRow
                     key={method.id}
@@ -125,13 +127,13 @@ export const PaymentMethodRows: Story = {
                     providers={providers}
                 />
             ))}
-        </div>
+        </ul>
     ),
 };
 
 export const RecipientRows: Story = {
     render: () => (
-        <div className="max-w-2xl rounded-lg border">
+        <ul className="bg-card max-w-lg overflow-hidden rounded-xl border">
             <RecipientRow
                 recipient={{
                     id: '1',
@@ -159,7 +161,7 @@ export const RecipientRows: Story = {
                     bill_count: 0,
                 }}
             />
-        </div>
+        </ul>
     ),
 };
 

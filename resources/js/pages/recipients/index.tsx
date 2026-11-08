@@ -33,30 +33,34 @@ export default function RecipientsIndex({
         <>
             <Head title="People" />
 
-            <div className="space-y-6">
+            <div className="flex flex-col gap-4">
                 <Heading
                     title="People"
-                    description="Everyone you've split a bill with. Add someone here or from a bill — either way, they're saved for next time."
+                    description="Everyone you've split with, saved for next time"
                 />
 
                 {recipients.length > 0 ? (
-                    <div className="border-border overflow-hidden rounded-lg border">
+                    <ul className="bg-card overflow-hidden rounded-xl border">
                         {recipients.map((recipient) => (
                             <RecipientRow
                                 key={recipient.id}
                                 recipient={recipient}
                             />
                         ))}
-                    </div>
+                    </ul>
                 ) : (
-                    <p className="text-muted-foreground text-sm">
+                    <p className="text-muted-foreground border-input rounded-xl border border-dashed px-4 py-6 text-center text-sm">
                         Nobody yet. Add someone below, or from a bill.
                     </p>
                 )}
 
+                <span className="text-muted-foreground -mb-2 text-[13px] font-bold">
+                    Add someone
+                </span>
+
                 <form
                     onSubmit={submit}
-                    className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-start"
+                    className="bg-card grid gap-2.5 rounded-xl border p-4 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-start"
                 >
                     <div className="grid gap-1">
                         <Label htmlFor="name" className="sr-only">

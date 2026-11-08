@@ -46,7 +46,8 @@ export default function Welcome() {
                                 the easy way
                             </h1>
                             <p className="text-lg text-[#706f6c] dark:text-[#A1A09A]">
-                                Create bills, scan receipts, split costs fairly, and get paid. All in one place.
+                                Create bills, scan receipts, split costs fairly,
+                                and get paid. All in one place.
                             </p>
                         </div>
 
@@ -55,9 +56,12 @@ export default function Welcome() {
                                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-[#F3BEC7] dark:bg-[#4B0600]">
                                     <ReceiptText className="h-6 w-6 text-[#1b1b18] dark:text-[#EDEDEC]" />
                                 </div>
-                                <h3 className="mb-2 font-semibold">Scan Receipts</h3>
+                                <h3 className="mb-2 font-semibold">
+                                    Scan Receipts
+                                </h3>
                                 <p className="text-sm text-[#706f6c] dark:text-[#A1A09A]">
-                                    Upload a photo and let our OCR automatically extract items and amounts
+                                    Upload a photo and let our OCR automatically
+                                    extract items and amounts
                                 </p>
                             </div>
 
@@ -65,9 +69,12 @@ export default function Welcome() {
                                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-[#F8B803] dark:bg-[#391800]">
                                     <Split className="h-6 w-6 text-[#1b1b18] dark:text-[#EDEDEC]" />
                                 </div>
-                                <h3 className="mb-2 font-semibold">Smart Splits</h3>
+                                <h3 className="mb-2 font-semibold">
+                                    Smart Splits
+                                </h3>
                                 <p className="text-sm text-[#706f6c] dark:text-[#A1A09A]">
-                                    Assign items to people and split costs exactly how you want
+                                    Assign items to people and split costs
+                                    exactly how you want
                                 </p>
                             </div>
 
@@ -75,9 +82,12 @@ export default function Welcome() {
                                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-[#D4F3F8] dark:bg-[#003D47]">
                                     <Users className="h-6 w-6 text-[#1b1b18] dark:text-[#EDEDEC]" />
                                 </div>
-                                <h3 className="mb-2 font-semibold">Collect Payments</h3>
+                                <h3 className="mb-2 font-semibold">
+                                    Collect Payments
+                                </h3>
                                 <p className="text-sm text-[#706f6c] dark:text-[#A1A09A]">
-                                    Send payment requests and get paid directly through multiple payment methods
+                                    Send payment requests and get paid directly
+                                    through multiple payment methods
                                 </p>
                             </div>
                         </div>

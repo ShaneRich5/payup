@@ -1,6 +1,6 @@
-import { ExternalLink } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ArrowUpRight } from 'lucide-react';
 import { buildPaymentLink } from '@/lib/payment-links';
+import { cn } from '@/lib/utils';
 
 export type PayableMethod = {
     id: string;
@@ -10,6 +10,18 @@ export type PayableMethod = {
     label: string | null;
     is_default: boolean;
 };
+
+const providerMonograms: Record<string, string> = {
+    venmo: 'V',
+    cash_app: '$',
+    paypal_me: 'P',
+    zelle: 'Z',
+};
+
+/** The one-character tile a provider gets wherever it's listed. */
+export function providerMonogram(provider: string, label: string): string {
+    return providerMonograms[provider] ?? Array.from(label)[0] ?? '?';
+}
 
 /**
  * The payment-method list shown to a payer, on both the payment-methods
@@ -31,7 +43,7 @@ export function PayableMethodList({
     );
 
     return (
-        <ul className="border-border divide-border overflow-hidden rounded-lg border">
+        <ul className="flex flex-col gap-2.5">
             {sorted.map((method) => {
                 const url = buildPaymentLink(
                     method.provider,
@@ -42,28 +54,39 @@ export function PayableMethodList({
 
                 const content = (
                     <>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <p className="font-medium">
+                        <span className="bg-muted flex size-11 shrink-0 items-center justify-center rounded-lg text-base font-extrabold">
+                            {providerMonogram(
+                                method.provider,
+                                method.provider_label,
+                            )}
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="flex items-center gap-2">
+                                <span className="text-base font-extrabold">
                                     {method.provider_label}
-                                </p>
+                                </span>
                                 {method.is_default && (
-                                    <Badge variant="secondary">Default</Badge>
+                                    <span className="bg-success-soft text-success-strong rounded-full px-2 py-0.5 text-[11px] font-extrabold tracking-wide uppercase">
+                                        Preferred
+                                    </span>
                                 )}
-                            </div>
-                            <p className="text-muted-foreground truncate text-sm">
+                            </span>
+                            <span className="text-muted-foreground truncate text-[13px]">
                                 {method.handle}
                                 {method.label && ` · ${method.label}`}
-                            </p>
-                        </div>
-                        {url && (
-                            <ExternalLink className="text-muted-foreground size-4 shrink-0" />
-                        )}
+                                {url && ' · amount filled in'}
+                            </span>
+                        </span>
+                        {url && <ArrowUpRight className="size-5 shrink-0" />}
                     </>
                 );
 
-                const rowClassName =
-                    'flex items-center justify-between gap-4 border-b px-4 py-3 last:border-b-0';
+                const rowClassName = cn(
+                    'bg-card flex min-h-18 items-center gap-3.5 rounded-xl px-3.5 py-3',
+                    method.is_default
+                        ? 'ring-primary ring-2 ring-inset'
+                        : 'ring-input ring-1 ring-inset',
+                );
 
                 return (
                     <li key={method.id}>
@@ -72,7 +95,10 @@ export function PayableMethodList({
                                 href={url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className={`${rowClassName} hover:bg-accent transition-colors`}
+                                className={cn(
+                                    rowClassName,
+                                    'hover:bg-accent/50 transition-colors',
+                                )}
                             >
                                 {content}
                             </a>

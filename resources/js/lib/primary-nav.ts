@@ -1,4 +1,4 @@
-import { Receipt, UserRound, Wallet } from 'lucide-react';
+import { CreditCard, ReceiptText, Users } from 'lucide-react';
 import { dashboard } from '@/routes';
 import { index as paymentMethodsIndex } from '@/routes/payment-methods';
 import { index as recipientsIndex } from '@/routes/recipients';
@@ -10,19 +10,19 @@ export const primaryNavItems: PrimaryNavItem[] = [
     {
         title: 'Bills',
         href: dashboard(),
-        icon: Receipt,
+        icon: ReceiptText,
         matchPrefixes: ['/dashboard', '/bills'],
     },
     {
         title: 'People',
         href: recipientsIndex(),
-        icon: UserRound,
+        icon: Users,
         matchPrefixes: ['/recipients'],
     },
     {
-        title: 'Payment methods',
+        title: 'Get paid',
         href: paymentMethodsIndex(),
-        icon: Wallet,
+        icon: CreditCard,
         matchPrefixes: ['/payment-methods'],
     },
 ];

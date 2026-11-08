@@ -1,23 +1,34 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { Pencil, Plus, Send, SplitIcon, X } from 'lucide-react';
-import Heading from '@/components/heading';
+import {
+    AlertTriangle,
+    ChevronRight,
+    Pencil,
+    Plus,
+    Send,
+    X,
+} from 'lucide-react';
 import InputError from '@/components/input-error';
+import PageHeader from '@/components/page-header';
 import type {
     PaymentRequestData,
     ProviderOption,
 } from '@/components/payment-request-row';
 import PaymentRequestRow from '@/components/payment-request-row';
+import PersonAvatar from '@/components/person-avatar';
+import { statusDotClass } from '@/components/status-pill';
+import StickyFooter from '@/components/sticky-footer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatMoney } from '@/lib/utils';
+import { cn, formatMoney } from '@/lib/utils';
+import { dashboard } from '@/routes';
 import { edit } from '@/routes/bills';
-import { index as billSplits } from '@/routes/bills/splits';
+import { store as sendPaymentRequests } from '@/routes/bills/payment-requests';
 import {
     destroy as removeRecipient,
     store as addRecipient,
 } from '@/routes/bills/recipients';
-import { store as sendPaymentRequests } from '@/routes/bills/payment-requests';
+import { index as billSplits } from '@/routes/bills/splits';
 
 type BillItemModifier = {
     id: string;
@@ -68,47 +79,70 @@ type BillDetail = {
     payment_requests: PaymentRequestData[];
 };
 
+const statusOrder = ['paid', 'viewed', 'sent'] as const;
+
 // Built from the parts rather than `new Date(iso)`, which reads a date-only
 // string as UTC midnight and can land on the previous day.
 function formatDate(iso: string): string {
     const [year, month, day] = iso.split('-').map(Number);
 
     return new Date(year, month - 1, day).toLocaleDateString(undefined, {
-        month: 'long',
+        weekday: 'short',
+        month: 'short',
         day: 'numeric',
         year: 'numeric',
     });
 }
 
-// A percentage modifier shows the rate it was entered as alongside the money
-// it came to, so a 20% gratuity doesn't read as an unexplained $18.00.
-function modifierLabel(modifier: BillModifier): string {
-    return modifier.calculation_type === 'percentage'
-        ? `${modifier.name} (${modifier.value}%)`
-        : modifier.name;
+function signedMoney(cents: number, currency: string): string {
+    return `${cents >= 0 ? '+' : '−'}${formatMoney(Math.abs(cents), currency)}`;
 }
 
-function ModifierLines({
-    modifiers,
-    currency,
+// A percentage modifier shows the rate it was entered as alongside the money
+// it came to, so a 20% gratuity doesn't read as an unexplained $18.00.
+function modifierDetail(modifier: BillModifier): string {
+    const sign = modifier.operation === 'subtract' ? '−' : '+';
+    const stage =
+        modifier.stage_applied_to === 'pre_total'
+            ? 'before tax'
+            : 'after the total';
+
+    return modifier.calculation_type === 'percentage'
+        ? `${sign}${modifier.value}% · ${stage}`
+        : stage;
+}
+
+function TotalsRow({
+    label,
+    detail,
+    amount,
+    isDiscount = false,
 }: {
-    modifiers: BillModifier[];
-    currency: string;
+    label: string;
+    detail?: string;
+    amount: string;
+    isDiscount?: boolean;
 }) {
-    return modifiers.map((modifier) => (
-        <div
-            key={modifier.id}
-            className="flex items-baseline justify-between gap-4"
-        >
-            <dt className="text-muted-foreground truncate">
-                {modifierLabel(modifier)}
+    return (
+        <div className="flex items-center justify-between gap-4 py-2 text-sm">
+            <dt className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-foreground/80 truncate">{label}</span>
+                {detail && (
+                    <span className="text-muted-foreground text-xs">
+                        {detail}
+                    </span>
+                )}
             </dt>
-            <dd className="shrink-0 tabular-nums">
-                {modifier.amount_cents >= 0 && '+'}
-                {formatMoney(modifier.amount_cents, currency)}
+            <dd
+                className={cn(
+                    'shrink-0 font-mono font-medium',
+                    isDiscount && 'text-success',
+                )}
+            >
+                {amount}
             </dd>
         </div>
-    ));
+    );
 }
 
 export default function ShowBill({
@@ -128,6 +162,29 @@ export default function ShowBill({
     const hasUnrequestedRecipients =
         bill.recipients.length > bill.payment_requests.length;
 
+    const activeRequests = bill.payment_requests.filter(
+        (request) => request.status !== 'cancelled',
+    );
+    const requestedCents = activeRequests.reduce(
+        (total, request) => total + request.amount_cents,
+        0,
+    );
+    const collectedCents = activeRequests
+        .filter((request) => request.status === 'paid')
+        .reduce((total, request) => total + request.amount_cents, 0);
+    const collectedPercent =
+        requestedCents > 0
+            ? Math.round((collectedCents / requestedCents) * 100)
+            : 0;
+
+    const statusCounts = statusOrder
+        .map((status) => ({
+            status,
+            count: activeRequests.filter((request) => request.status === status)
+                .length,
+        }))
+        .filter(({ count }) => count > 0);
+
     const sendRequests = () => {
         router.post(
             sendPaymentRequests.url(bill.id),
@@ -140,159 +197,270 @@ export default function ShowBill({
         <>
             <Head title={bill.title} />
 
-            <div className="flex items-start justify-between gap-4">
-                <Heading
-                    title={bill.title}
-                    description={formatDate(bill.occurred_on)}
-                />
-                <Button asChild size="sm" variant="outline">
-                    <Link href={edit(bill.id)}>
-                        <Pencil />
-                        Edit
-                    </Link>
-                </Button>
-            </div>
+            <PageHeader
+                backHref={dashboard()}
+                backLabel="Back to bills"
+                action={
+                    <Button
+                        asChild
+                        variant="outline"
+                        className="rounded-full px-4"
+                    >
+                        <Link href={edit(bill.id)}>Edit bill</Link>
+                    </Button>
+                }
+            />
 
-            <ul className="divide-border divide-y">
-                {bill.items.map((item) => (
-                    <li key={item.id} className="py-3">
-                        <div className="flex items-baseline justify-between gap-4">
-                            <div className="min-w-0">
-                                <p className="truncate">{item.description}</p>
-                                {item.quantity > 1 && (
-                                    <p className="text-muted-foreground text-sm tabular-nums">
-                                        {item.quantity} ×{' '}
-                                        {formatMoney(
-                                            item.unit_price_cents,
-                                            bill.currency,
-                                        )}
-                                    </p>
-                                )}
-                            </div>
-                            <span className="shrink-0 tabular-nums">
-                                {formatMoney(item.total_cents, bill.currency)}
+            <div className="flex flex-col gap-4">
+                <section className="flex flex-col gap-1 px-0.5">
+                    <span className="text-muted-foreground text-[13px] font-semibold">
+                        {formatDate(bill.occurred_on)}
+                    </span>
+                    <h1 className="text-[26px] leading-tight font-extrabold tracking-tight">
+                        {bill.title}
+                    </h1>
+                    <span className="font-mono text-[34px] leading-tight font-semibold tracking-tight">
+                        {formatMoney(bill.total_cents, bill.currency)}
+                    </span>
+                </section>
+
+                {activeRequests.length > 0 && (
+                    <a
+                        href="#requests"
+                        className="bg-card hover:bg-accent/60 flex items-center gap-3 rounded-xl border px-3.5 py-3 transition-colors"
+                    >
+                        <span className="flex flex-1 flex-col gap-1.5">
+                            <span className="text-sm font-bold">
+                                {activeRequests.length}{' '}
+                                {activeRequests.length === 1
+                                    ? 'request'
+                                    : 'requests'}{' '}
+                                sent
                             </span>
-                        </div>
-
-                        {item.modifiers.length > 0 && (
-                            <ul className="border-border mt-1 space-y-0.5 border-l-2 pl-3">
-                                {item.modifiers.map((modifier) => (
-                                    <li
-                                        key={modifier.id}
-                                        className="text-muted-foreground flex items-baseline justify-between gap-4 text-sm"
+                            <span className="text-foreground/80 flex flex-wrap gap-3 text-[13px]">
+                                {statusCounts.map(({ status, count }) => (
+                                    <span
+                                        key={status}
+                                        className="flex items-center gap-1.5"
                                     >
-                                        <span className="truncate">
-                                            {modifier.description}
-                                        </span>
-                                        <span className="shrink-0 tabular-nums">
-                                            {modifier.amount_cents >= 0 && '+'}
+                                        <span
+                                            className={cn(
+                                                'size-2 rounded-full',
+                                                statusDotClass[status],
+                                            )}
+                                        />
+                                        {count} {status}
+                                    </span>
+                                ))}
+                            </span>
+                        </span>
+                        <ChevronRight className="text-muted-foreground size-5" />
+                    </a>
+                )}
+
+                <section className="bg-card flex flex-col rounded-xl border">
+                    <div className="flex items-center justify-between px-4 pt-3.5 pb-1.5">
+                        <h2 className="text-[15px] font-extrabold">Items</h2>
+                        <span className="text-muted-foreground text-[13px]">
+                            {bill.items.length}{' '}
+                            {bill.items.length === 1 ? 'item' : 'items'}
+                            {bill.recipients.length > 0 &&
+                                (bill.unassigned_cents === 0
+                                    ? ' · all claimed'
+                                    : ' · some unclaimed')}
+                        </span>
+                    </div>
+
+                    <ul>
+                        {bill.items.map((item) => (
+                            <li
+                                key={item.id}
+                                className="border-divider flex items-start gap-2.5 border-t px-4 py-3"
+                            >
+                                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                    <span className="truncate text-[15px] font-semibold">
+                                        {item.description}
+                                        {item.quantity > 1 &&
+                                            ` ×${item.quantity}`}
+                                    </span>
+                                    {item.quantity > 1 && (
+                                        <span className="text-muted-foreground font-mono text-xs">
+                                            {item.quantity} ×{' '}
                                             {formatMoney(
-                                                modifier.amount_cents,
+                                                item.unit_price_cents,
                                                 bill.currency,
                                             )}
                                         </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </li>
-                ))}
-            </ul>
+                                    )}
+                                    {item.modifiers.map((modifier) => (
+                                        <span
+                                            key={modifier.id}
+                                            className="text-muted-foreground flex items-baseline gap-2 text-[13px]"
+                                        >
+                                            <span className="truncate">
+                                                {modifier.amount_cents >= 0
+                                                    ? '+'
+                                                    : '−'}{' '}
+                                                {modifier.description}
+                                            </span>
+                                            <span className="shrink-0 font-mono">
+                                                {signedMoney(
+                                                    modifier.amount_cents,
+                                                    bill.currency,
+                                                )}
+                                            </span>
+                                        </span>
+                                    ))}
+                                </div>
+                                <span className="shrink-0 font-mono text-[15px] font-semibold">
+                                    {formatMoney(
+                                        item.total_cents,
+                                        bill.currency,
+                                    )}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
 
-            <dl className="border-border mt-4 space-y-2 border-t pt-4 text-sm">
-                <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">Subtotal</dt>
-                    <dd className="tabular-nums">
-                        {formatMoney(bill.subtotal_cents, bill.currency)}
-                    </dd>
-                </div>
-                <ModifierLines
-                    modifiers={preTotalModifiers}
-                    currency={bill.currency}
-                />
+                    <Link
+                        href={edit(bill.id)}
+                        className="border-divider text-primary hover:bg-accent/60 flex h-12 items-center justify-center gap-1.5 rounded-b-xl border-t text-sm font-bold transition-colors"
+                    >
+                        <Pencil className="size-4" />
+                        Edit items
+                    </Link>
+                </section>
 
-                {preTotalModifiers.length > 0 && (
-                    <div className="flex items-baseline justify-between gap-4">
-                        <dt className="text-muted-foreground">
-                            Adjusted subtotal
-                        </dt>
-                        <dd className="tabular-nums">
-                            {formatMoney(bill.pre_total_cents, bill.currency)}
-                        </dd>
+                <section className="bg-card flex flex-col rounded-xl border px-4 pt-1.5 pb-3.5">
+                    <dl>
+                        <TotalsRow
+                            label="Items"
+                            amount={formatMoney(
+                                bill.subtotal_cents,
+                                bill.currency,
+                            )}
+                        />
+                        {preTotalModifiers.map((modifier) => (
+                            <TotalsRow
+                                key={modifier.id}
+                                label={modifier.name}
+                                detail={modifierDetail(modifier)}
+                                amount={signedMoney(
+                                    modifier.amount_cents,
+                                    bill.currency,
+                                )}
+                                isDiscount={modifier.amount_cents < 0}
+                            />
+                        ))}
+                        <TotalsRow
+                            label="Tax"
+                            amount={formatMoney(bill.tax_cents, bill.currency)}
+                        />
+                        <TotalsRow
+                            label="Tip"
+                            amount={formatMoney(bill.tip_cents, bill.currency)}
+                        />
+                        {postTotalModifiers.map((modifier) => (
+                            <TotalsRow
+                                key={modifier.id}
+                                label={modifier.name}
+                                detail={modifierDetail(modifier)}
+                                amount={signedMoney(
+                                    modifier.amount_cents,
+                                    bill.currency,
+                                )}
+                                isDiscount={modifier.amount_cents < 0}
+                            />
+                        ))}
+                    </dl>
+                    <Link
+                        href={edit(bill.id)}
+                        className="text-primary flex h-10 items-center self-start text-sm font-bold"
+                    >
+                        + Add fee or discount
+                    </Link>
+                    <div className="flex justify-between border-t border-dashed pt-3 text-base font-extrabold">
+                        <span>Total</span>
+                        <span className="font-mono">
+                            {formatMoney(bill.total_cents, bill.currency)}
+                        </span>
                     </div>
-                )}
+                </section>
 
-                <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">Tax</dt>
-                    <dd className="tabular-nums">
-                        {formatMoney(bill.tax_cents, bill.currency)}
-                    </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">Tip</dt>
-                    <dd className="tabular-nums">
-                        {formatMoney(bill.tip_cents, bill.currency)}
-                    </dd>
-                </div>
-                <ModifierLines
-                    modifiers={postTotalModifiers}
-                    currency={bill.currency}
-                />
-
-                <div className="flex items-baseline justify-between gap-4 text-base font-medium">
-                    <dt>Total</dt>
-                    <dd className="tabular-nums">
-                        {formatMoney(bill.total_cents, bill.currency)}
-                    </dd>
-                </div>
-            </dl>
-
-            <section className="mt-10 space-y-4">
-                <div className="flex items-start justify-between gap-4">
-                    <div>
-                        <h2 className="text-base font-medium">
+                <section className="mt-4 flex flex-col gap-2.5">
+                    <div className="flex flex-col gap-0.5 px-0.5">
+                        <h2 className="text-[17px] font-extrabold">
                             Splitting between
                         </h2>
-                        <p className="text-muted-foreground text-sm">
-                            People you add here are saved, so you can reuse them
-                            on your next bill.
+                        <p className="text-muted-foreground text-[13px]">
+                            People you add are saved for your next bill.
                         </p>
                     </div>
-                    {bill.recipients.length > 0 && (
-                        <Button asChild size="sm" variant="outline">
-                            <Link href={billSplits(bill.id)}>
-                                <SplitIcon />
-                                Assign items
-                            </Link>
-                        </Button>
-                    )}
-                </div>
 
-                {bill.recipients.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">
-                        Nobody on this bill yet.
-                    </p>
-                ) : (
-                    <>
-                        <ul className="flex flex-wrap gap-2">
-                            {bill.recipients.map((recipient) => (
-                                <li key={recipient.id}>
-                                    <span className="bg-muted flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-sm">
-                                        {recipient.name}
-                                        <span className="tabular-nums">
+                    {bill.recipients.length > 0 &&
+                        bill.unassigned_cents > 0 && (
+                            <div
+                                role="status"
+                                className="bg-warning-soft flex items-start gap-2.5 rounded-lg px-3.5 py-3"
+                            >
+                                <AlertTriangle className="text-warning mt-0.5 size-5 shrink-0" />
+                                <span className="flex flex-col gap-0.5">
+                                    <span className="text-warning-strong text-sm font-bold">
+                                        {formatMoney(
+                                            bill.unassigned_cents,
+                                            bill.currency,
+                                        )}{' '}
+                                        still unclaimed
+                                    </span>
+                                    <span className="text-warning-strong/80 text-[13px]">
+                                        Items nobody's assigned to — you're
+                                        covering those.
+                                    </span>
+                                </span>
+                            </div>
+                        )}
+
+                    <div className="bg-card overflow-hidden rounded-xl border">
+                        {bill.recipients.length === 0 ? (
+                            <p className="text-muted-foreground px-4 py-4 text-sm">
+                                Nobody on this bill yet. Add who you're
+                                splitting with.
+                            </p>
+                        ) : (
+                            <ul>
+                                {bill.recipients.map((recipient, index) => (
+                                    <li
+                                        key={recipient.id}
+                                        className={cn(
+                                            'flex items-center gap-3 py-2.5 pr-2 pl-4',
+                                            index > 0 &&
+                                                'border-divider border-t',
+                                        )}
+                                    >
+                                        <PersonAvatar name={recipient.name} />
+                                        <span className="flex min-w-0 flex-1 flex-col">
+                                            <span className="truncate text-[15px] font-bold">
+                                                {recipient.name}
+                                            </span>
+                                            <span className="text-muted-foreground text-[13px]">
+                                                {[
+                                                    recipient.allocated_cents >
+                                                    0
+                                                        ? 'Has items'
+                                                        : 'Nothing assigned yet',
+                                                    !recipient.is_reachable &&
+                                                        'link only',
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </span>
+                                        </span>
+                                        <span className="font-mono text-[15px] font-semibold">
                                             {formatMoney(
                                                 recipient.allocated_cents,
                                                 bill.currency,
                                             )}
                                         </span>
-                                        {!recipient.is_reachable && (
-                                            <span
-                                                className="text-muted-foreground text-xs"
-                                                title="No email or phone saved"
-                                            >
-                                                (link only)
-                                            </span>
-                                        )}
                                         <Link
                                             href={removeRecipient([
                                                 bill.id,
@@ -300,119 +468,164 @@ export default function ShowBill({
                                             ])}
                                             as="button"
                                             preserveScroll
-                                            className="hover:bg-background rounded-full p-1"
+                                            className="text-muted-foreground hover:bg-accent flex size-11 items-center justify-center rounded-full transition-colors"
                                         >
-                                            <X className="size-3.5" />
+                                            <X className="size-4" />
                                             <span className="sr-only">
                                                 Remove {recipient.name} from
                                                 this bill
                                             </span>
                                         </Link>
-                                    </span>
-                                </li>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                        <Form
+                            {...addRecipient.form(bill.id)}
+                            options={{ preserveScroll: true }}
+                            resetOnSuccess
+                            className="border-divider bg-background/50 grid gap-2 border-t p-3 sm:grid-cols-[1fr_1fr_auto]"
+                        >
+                            {({ processing, errors }) => (
+                                <>
+                                    <div className="grid gap-1">
+                                        <Label
+                                            htmlFor="name"
+                                            className="sr-only"
+                                        >
+                                            Name
+                                        </Label>
+                                        <Input
+                                            id="name"
+                                            name="name"
+                                            placeholder="Add someone"
+                                            required
+                                        />
+                                        <InputError message={errors.name} />
+                                    </div>
+                                    <div className="grid gap-1">
+                                        <Label
+                                            htmlFor="phone"
+                                            className="sr-only"
+                                        >
+                                            Phone
+                                        </Label>
+                                        <Input
+                                            id="phone"
+                                            name="phone"
+                                            type="tel"
+                                            placeholder="Phone (optional)"
+                                        />
+                                        <InputError message={errors.phone} />
+                                    </div>
+                                    <Button
+                                        type="submit"
+                                        variant="outline"
+                                        disabled={processing}
+                                    >
+                                        <Plus />
+                                        Add person
+                                    </Button>
+                                </>
+                            )}
+                        </Form>
+                    </div>
+                </section>
+
+                <section
+                    id="requests"
+                    className="mt-4 flex scroll-mt-6 flex-col gap-2.5"
+                >
+                    <div className="flex flex-col gap-0.5 px-0.5">
+                        <h2 className="text-[17px] font-extrabold">Requests</h2>
+                        <p className="text-muted-foreground text-[13px]">
+                            Everyone's asked for their items plus their share of
+                            tax, tip and fees.
+                        </p>
+                    </div>
+
+                    {activeRequests.length > 0 && (
+                        <div className="bg-ink text-ink-foreground flex flex-col gap-3 rounded-2xl p-4.5">
+                            <div className="flex items-baseline justify-between">
+                                <span className="text-ink-muted text-[13px] font-semibold">
+                                    Collected
+                                </span>
+                                <span className="text-ink-muted text-[13px]">
+                                    of{' '}
+                                    <span className="font-mono">
+                                        {formatMoney(
+                                            requestedCents,
+                                            bill.currency,
+                                        )}
+                                    </span>{' '}
+                                    requested
+                                </span>
+                            </div>
+                            <span className="font-mono text-[32px] leading-tight font-semibold tracking-tight">
+                                {formatMoney(collectedCents, bill.currency)}
+                            </span>
+                            <div
+                                role="img"
+                                aria-label={`${collectedPercent} percent collected`}
+                                className="bg-ink-raised flex h-2 overflow-hidden rounded-full"
+                            >
+                                <span
+                                    className="bg-success-bright"
+                                    style={{ width: `${collectedPercent}%` }}
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {bill.payment_requests.length === 0 ? (
+                        <p className="text-muted-foreground border-input rounded-xl border border-dashed px-4 py-4 text-sm">
+                            {bill.recipients.length === 0
+                                ? 'Add someone above before sending requests.'
+                                : 'No requests sent yet. Assign items first, then send.'}
+                        </p>
+                    ) : (
+                        <ul className="flex flex-col gap-2.5">
+                            {bill.payment_requests.map((request) => (
+                                <PaymentRequestRow
+                                    key={request.id}
+                                    request={request}
+                                    currency={bill.currency}
+                                    providers={providers}
+                                />
                             ))}
                         </ul>
-
-                        {bill.unassigned_cents > 0 && (
-                            <p className="text-muted-foreground text-sm">
-                                {formatMoney(
-                                    bill.unassigned_cents,
-                                    bill.currency,
-                                )}{' '}
-                                of items isn't assigned to anyone — you're
-                                covering that.
-                            </p>
-                        )}
-                    </>
-                )}
-
-                <Form
-                    {...addRecipient.form(bill.id)}
-                    options={{ preserveScroll: true }}
-                    resetOnSuccess
-                    className="grid max-w-lg gap-2 sm:grid-cols-[1fr_1fr_auto]"
-                >
-                    {({ processing, errors }) => (
-                        <>
-                            <div className="grid gap-1">
-                                <Label htmlFor="name" className="sr-only">
-                                    Name
-                                </Label>
-                                <Input
-                                    id="name"
-                                    name="name"
-                                    placeholder="Add someone"
-                                    required
-                                />
-                                <InputError message={errors.name} />
-                            </div>
-                            <div className="grid gap-1">
-                                <Label htmlFor="phone" className="sr-only">
-                                    Phone
-                                </Label>
-                                <Input
-                                    id="phone"
-                                    name="phone"
-                                    type="tel"
-                                    placeholder="Phone (optional)"
-                                />
-                                <InputError message={errors.phone} />
-                            </div>
-                            <Button
-                                type="submit"
-                                variant="outline"
-                                disabled={processing}
-                            >
-                                <Plus />
-                                Add
-                            </Button>
-                        </>
                     )}
-                </Form>
-            </section>
+                </section>
+            </div>
 
-            <section className="mt-10 space-y-4">
-                <div>
-                    <h2 className="text-base font-medium">Payment requests</h2>
-                    <p className="text-muted-foreground text-sm">
-                        Everyone is asked for what they were assigned, plus
-                        their share of tax, tip, and any fees. People with
-                        nothing assigned yet are skipped.
-                    </p>
-                </div>
-
-                {bill.payment_requests.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">
-                        No requests sent yet.
-                    </p>
+            <StickyFooter className="grid grid-cols-2 gap-2.5">
+                {bill.recipients.length > 0 ? (
+                    <Button asChild variant="outline" size="lg">
+                        <Link href={billSplits(bill.id)}>Assign items</Link>
+                    </Button>
                 ) : (
-                    <ul className="space-y-2">
-                        {bill.payment_requests.map((request) => (
-                            <PaymentRequestRow
-                                key={request.id}
-                                request={request}
-                                currency={bill.currency}
-                                providers={providers}
-                            />
-                        ))}
-                    </ul>
+                    <Button variant="outline" size="lg" disabled>
+                        Assign items
+                    </Button>
                 )}
-
-                {bill.recipients.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">
-                        Add someone above before sending requests.
-                    </p>
+                {hasUnrequestedRecipients ? (
+                    <Button size="lg" onClick={sendRequests}>
+                        <Send />
+                        {bill.payment_requests.length === 0
+                            ? 'Send requests'
+                            : 'Send the rest'}
+                    </Button>
                 ) : (
-                    hasUnrequestedRecipients && (
-                        <Button size="sm" onClick={sendRequests}>
-                            <Send />
-                            {bill.payment_requests.length === 0
-                                ? 'Send payment requests'
-                                : 'Send remaining requests'}
-                        </Button>
-                    )
+                    <Button
+                        asChild
+                        size="lg"
+                        disabled={bill.payment_requests.length === 0}
+                    >
+                        <a href="#requests">Requests</a>
+                    </Button>
                 )}
-            </section>
+            </StickyFooter>
         </>
     );
 }
