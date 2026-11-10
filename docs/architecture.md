@@ -71,3 +71,5 @@ Both belong in policies, not in controller conditionals.
 Currently deployed via Dokku on a DigitalOcean droplet at `payup.devcorestudios.com`, alongside another app. A staging environment mirroring production is planned ([issue #15](https://github.com/ShaneRich5/payup/issues/15)), as is moving deploys into CI ([issue #3](https://github.com/ShaneRich5/payup/issues/3)) instead of running them by hand.
 
 Secrets live in per-environment stores. None are committed to the repository.
+
+The plan for deploying this rebuild (Dokku on the shared droplet, Supabase Postgres, nightly backups to R2) is in [`deployment.md`](deployment.md).
