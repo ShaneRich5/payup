@@ -38,7 +38,7 @@ jobs:
         run: vendor/bin/phpstan analyse --memory-limit=2G
 
       - name: Check Code Style (Pint)
-        run: vendor/bin/pint --test --format=github
+        run: vendor/bin/pint --test -v
 
       - name: Run Tests (Pest)
         run: vendor/bin/pest --coverage --min=80
