@@ -11,18 +11,3 @@ parameters:
         - routes/
 
     level: 7
-
-    # Larastan-specific settings
-    checkMissingIterableValueType: false
-    checkGenericClassInNonGenericObjectType: false
-
-    # Type checking
-    strictRules:
-        - NullsafeOperatorNullsafeAlwaysReturnsNull
-        - NoImplicitArrayKeyExists
-
-    # Ignore patterns
-    ignoreErrors:
-        - identifier: missingType.iterableValue
-        - identifier: missingType.parameter
-            path: database/factories/*
