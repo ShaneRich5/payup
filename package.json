@@ -59,7 +59,7 @@
         "husky": "^9.1.7",
         "lint-staged": "^15.2.10",
         "storybook": "^10.6.6",
-        "vite-plus": "0.3.0"
+        "vite-plus": "1.6.0"
     },
     "lint-staged": {
         "*.{ts,tsx,js,jsx}": [
@@ -85,6 +85,9 @@
     "overrides": {
         "storybook": {
             "vite-plus": "$vite-plus"
+        },
+        "@joshwooding/vite-plugin-react-docgen-typescript": {
+            "glob": "^14.0.6"
         }
     }
 }
