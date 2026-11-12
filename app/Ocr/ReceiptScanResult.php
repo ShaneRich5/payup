@@ -15,5 +15,6 @@ readonly class ReceiptScanResult
         public array $items,
         public ?int $taxCents,
         public ?int $tipCents,
-    ) {}
+    ) {
+    }
 }

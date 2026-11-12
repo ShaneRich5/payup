@@ -8,7 +8,9 @@ use Illuminate\Http\UploadedFile;
 
 class ScanReceipt
 {
-    public function __construct(private readonly ReceiptOcrProvider $provider) {}
+    public function __construct(private readonly ReceiptOcrProvider $provider)
+    {
+    }
 
     /**
      * Read candidate line items, tax, and tip off a photographed receipt,
