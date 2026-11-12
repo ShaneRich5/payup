@@ -13,7 +13,9 @@ use Illuminate\Support\Facades\DB;
 
 class SendPaymentRequests
 {
-    public function __construct(private AllocateBillTotal $allocator) {}
+    public function __construct(private AllocateBillTotal $allocator)
+    {
+    }
 
     /**
      * Generate one payment request per recipient on the bill who doesn't
