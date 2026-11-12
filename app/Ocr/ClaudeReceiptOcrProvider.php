@@ -39,7 +39,8 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
     public function __construct(
         private readonly string $apiKey,
         private readonly string $model,
-    ) {}
+    ) {
+    }
 
     public function scan(string $imagePath): ReceiptScanResult
     {
@@ -50,6 +51,12 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
         // between declared and actual media type.
         $imageType = getimagesize($imagePath)[2] ?? null;
         $mediaType = $imageType !== null ? image_type_to_mime_type($imageType) : 'image/jpeg';
+
+        $imageBytes = file_get_contents($imagePath);
+
+        if ($imageBytes === false) {
+            throw new RuntimeException("Could not read the receipt image at [{$imagePath}].");
+        }
 
         $response = Http::withHeaders([
             'x-api-key' => $this->apiKey,
@@ -68,7 +75,7 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
                         'source' => [
                             'type' => 'base64',
                             'media_type' => $mediaType,
-                            'data' => base64_encode(file_get_contents($imagePath)),
+                            'data' => base64_encode($imageBytes),
                         ],
                     ],
                     ['type' => 'text', 'text' => self::PROMPT],
@@ -77,26 +84,15 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
         ])->throw();
 
         $text = (string) data_get($response->json(), 'content.0.text');
-        $decoded = $this->decodeResult($text);
 
-        return new ReceiptScanResult(
-            items: array_map(
-                fn (array $item): ReceiptLineItem => new ReceiptLineItem(
-                    description: (string) $item['description'],
-                    quantity: max(1, (int) $item['quantity']),
-                    unitPriceCents: max(0, (int) $item['unit_price_cents']),
-                ),
-                $decoded['items'],
-            ),
-            taxCents: isset($decoded['tax_cents']) ? max(0, (int) $decoded['tax_cents']) : null,
-            tipCents: isset($decoded['tip_cents']) ? max(0, (int) $decoded['tip_cents']) : null,
-        );
+        return $this->parseScanResult($text);
     }
 
     /**
-     * @return array{items: array<int, array{description: string, quantity: int, unit_price_cents: int}>, tax_cents: int|null, tip_cents: int|null}
+     * Turns Claude's JSON reply into a scan result, rejecting any reply whose
+     * shape doesn't match what the prompt asked for.
      */
-    private function decodeResult(string $text): array
+    private function parseScanResult(string $text): ReceiptScanResult
     {
         try {
             $decoded = json_decode($text, associative: true, flags: JSON_THROW_ON_ERROR);
@@ -108,6 +104,24 @@ class ClaudeReceiptOcrProvider implements ReceiptOcrProvider
             throw new RuntimeException('Claude returned an unexpected shape for the receipt scan.');
         }
 
-        return $decoded;
+        $items = [];
+
+        foreach ($decoded['items'] as $item) {
+            if (! is_array($item)) {
+                throw new RuntimeException('Claude returned an unexpected shape for the receipt scan.');
+            }
+
+            $items[] = new ReceiptLineItem(
+                description: (string) ($item['description'] ?? ''),
+                quantity: max(1, (int) ($item['quantity'] ?? 1)),
+                unitPriceCents: max(0, (int) ($item['unit_price_cents'] ?? 0)),
+            );
+        }
+
+        return new ReceiptScanResult(
+            items: $items,
+            taxCents: isset($decoded['tax_cents']) ? max(0, (int) $decoded['tax_cents']) : null,
+            tipCents: isset($decoded['tip_cents']) ? max(0, (int) $decoded['tip_cents']) : null,
+        );
     }
 }
