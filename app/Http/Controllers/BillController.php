@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Actions\CreateBill;
+use App\Actions\SendPaymentRequests;
 use App\Actions\UpdateBill;
 use App\BillModifierCalculationType;
-use App\Concerns\ResolvesOwnBill;
 use App\Http\Requests\BillRequest;
 use App\Models\Bill;
 use App\Models\BillItem;
@@ -14,17 +14,17 @@ use App\Models\BillModifier;
 use App\Models\PaymentRequest;
 use App\Models\Recipient;
 use App\PaymentProvider;
+use App\PaymentRequestStatus;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class BillController extends Controller
 {
-    use ResolvesOwnBill;
-
     /**
      * List the bills the current user owns.
      */
@@ -73,15 +73,22 @@ class BillController extends Controller
     /**
      * Show a single bill, its items, and who is splitting it.
      */
-    public function show(Request $request, string $bill): Response
+    public function show(Bill $bill, SendPaymentRequests $sendPaymentRequests): Response
     {
-        $found = $this->findOwnBill($request, $bill)
-            ->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient');
+        Gate::authorize('view', $bill);
+
+        $found = $bill->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient');
 
         $allocated = $found->items
             ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)
             ->groupBy('recipient_id')
             ->map(fn (Collection $splits): int => (int) $splits->sum('amount_cents'));
+
+        $shares = $sendPaymentRequests->preview($found);
+
+        $requestedRecipientIds = $found->paymentRequests
+            ->reject(fn (PaymentRequest $paymentRequest): bool => $paymentRequest->status === PaymentRequestStatus::Cancelled)
+            ->pluck('recipient_id');
 
         return Inertia::render('bills/show', [
             'bill' => [
@@ -94,6 +101,12 @@ class BillController extends Controller
                 'tax_cents' => $found->tax_cents,
                 'tip_cents' => $found->tip_cents,
                 'total_cents' => $found->total_cents,
+                'is_locked' => $found->isLocked(),
+                'can_send_requests' => $found->recipients->contains(
+                    fn (Recipient $recipient): bool => ! $recipient->is_self
+                        && isset($shares[$recipient->id])
+                        && ! $requestedRecipientIds->contains($recipient->id),
+                ),
                 'items' => $found->items->map(fn (BillItem $item): array => [
                     'id' => $item->id,
                     'description' => $item->description,
@@ -115,15 +128,18 @@ class BillController extends Controller
                     'value' => $this->modifierValue($modifier),
                     'amount_cents' => $modifier->amount_cents,
                 ]),
-                'unassigned_cents' => (int) $found->items
-                    ->filter(fn (BillItem $item): bool => $item->splits->isEmpty())
-                    ->sum('total_cents'),
-                'recipients' => $found->recipients->map(fn (Recipient $recipient): array => [
-                    'id' => $recipient->id,
-                    'name' => $recipient->name,
-                    'is_reachable' => $recipient->isReachable(),
-                    'allocated_cents' => $allocated->get($recipient->id, 0),
-                ]),
+                'unassigned_cents' => $found->unassignedCents(),
+                'recipients' => $found->recipients
+                    ->sortByDesc('is_self')
+                    ->values()
+                    ->map(fn (Recipient $recipient): array => [
+                        'id' => $recipient->id,
+                        'name' => $recipient->name,
+                        'is_self' => $recipient->is_self,
+                        'is_reachable' => $recipient->isReachable(),
+                        'allocated_cents' => $allocated->get($recipient->id, 0),
+                        'share_cents' => $shares[$recipient->id] ?? 0,
+                    ]),
                 'payment_requests' => $found->paymentRequests->map(fn (PaymentRequest $paymentRequest): array => [
                     'id' => $paymentRequest->id,
                     'recipient_name' => $paymentRequest->recipient->name,
@@ -143,9 +159,19 @@ class BillController extends Controller
     /**
      * Show the form for correcting an existing bill.
      */
-    public function edit(Request $request, string $bill): Response
+    public function edit(Bill $bill): Response|RedirectResponse
     {
-        $found = $this->findOwnBill($request, $bill)->load('items.modifiers', 'modifiers');
+        Gate::authorize('view', $bill);
+
+        $canUpdate = Gate::inspect('update', $bill);
+
+        if ($canUpdate->denied()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => $canUpdate->message()]);
+
+            return to_route('bills.show', $bill);
+        }
+
+        $found = $bill->load('items.modifiers', 'modifiers');
 
         return Inertia::render('bills/edit', [
             'bill' => [
@@ -177,15 +203,13 @@ class BillController extends Controller
     /**
      * Replace a bill's details and items.
      */
-    public function update(BillRequest $request, string $bill, UpdateBill $updateBill): RedirectResponse
+    public function update(BillRequest $request, Bill $bill, UpdateBill $updateBill): RedirectResponse
     {
-        $found = $this->findOwnBill($request, $bill);
-
-        $updateBill->handle($found, $request->billData());
+        $updateBill->handle($bill, $request->billData());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Bill updated.')]);
 
-        return to_route('bills.show', $found);
+        return to_route('bills.show', $bill);
     }
 
     private function toDecimal(int $cents): string

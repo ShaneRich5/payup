@@ -17,8 +17,13 @@ use Illuminate\Support\Carbon;
  * payment request never has to register. Recipients belong to the user who
  * created them and are reused across that user's bills.
  *
+ * One recipient per user may be the user themselves (`is_self`), so the owner
+ * can take a share of a bill. That one is included when a bill is allocated,
+ * but never sent a payment request.
+ *
  * @property string $id
  * @property string $owner_id
+ * @property bool $is_self
  * @property string $name
  * @property string|null $email
  * @property string|null $phone
@@ -52,5 +57,15 @@ class Recipient extends Model
     public function isReachable(): bool
     {
         return $this->email !== null || $this->phone !== null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_self' => 'boolean',
+        ];
     }
 }

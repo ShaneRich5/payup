@@ -177,3 +177,14 @@ test('a recipient belonging to another user cannot be removed', function () {
     $response->assertNotFound();
     $this->assertModelExists($recipient);
 });
+
+test('the address book leaves out the owner\'s own entry', function () {
+    $user = User::factory()->create();
+    Recipient::factory()->for($user, 'owner')->self()->create();
+    $friend = Recipient::factory()->for($user, 'owner')->create();
+
+    $this->actingAs($user)->get(route('recipients.index'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('recipients', 1)
+            ->where('recipients.0.id', $friend->id));
+});

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\BillModifierStage;
+use App\PaymentRequestStatus;
 use Database\Factories\BillFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -90,6 +91,34 @@ class Bill extends Model
     }
 
     /**
+     * Every request still in play: anything not cancelled, paid ones included,
+     * since money already moved against those amounts.
+     *
+     * @return HasMany<PaymentRequest, $this>
+     */
+    public function activePaymentRequests(): HasMany
+    {
+        return $this->paymentRequests()->where('status', '!=', PaymentRequestStatus::Cancelled);
+    }
+
+    /**
+     * A bill with live requests can't change what anyone owes. The amounts in
+     * those requests were frozen when they were sent; letting items, splits or
+     * people change underneath them would leave the bill and the asks
+     * disagreeing. Cancelling every request unlocks it.
+     */
+    public function isLocked(): bool
+    {
+        if ($this->relationLoaded('paymentRequests')) {
+            return $this->paymentRequests->contains(
+                fn (PaymentRequest $paymentRequest): bool => $paymentRequest->status !== PaymentRequestStatus::Cancelled,
+            );
+        }
+
+        return $this->activePaymentRequests()->exists();
+    }
+
+    /**
      * Recalculate the stored money columns from the current items and
      * modifiers. Totals are stored rather than derived so a finalized bill
      * keeps the figures it was sent with, but that means every write path has
@@ -134,6 +163,18 @@ class Bill extends Model
         return (int) $this->modifiers
             ->where('stage_applied_to', $stage)
             ->sum('amount_cents');
+    }
+
+    /**
+     * The part of the items nobody was assigned: whole unassigned items, plus
+     * whatever an exact-amount split left over. The owner covers it. Reads
+     * the splits, so `items.splits` should be loaded.
+     */
+    public function unassignedCents(): int
+    {
+        return (int) $this->items->sum(
+            fn (BillItem $item): int => $item->total_cents - (int) $item->splits->sum('amount_cents'),
+        );
     }
 
     /**

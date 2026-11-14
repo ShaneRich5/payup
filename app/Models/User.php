@@ -55,6 +55,33 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * The user's own entry in their address book, created the first time they
+     * put themselves on a bill. It shares in a bill's allocation like anyone
+     * else but is never sent a payment request — see docs/decisions.md.
+     *
+     * Named after the user; if they already have someone saved under exactly
+     * that name, "(you)" is appended so the two never collide.
+     */
+    public function selfRecipient(): Recipient
+    {
+        $existing = $this->recipients()->where('is_self', true)->first();
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $name = $this->recipients()->where('name', $this->name)->exists()
+            ? "{$this->name} (you)"
+            : $this->name;
+
+        $recipient = $this->recipients()->make(['name' => $name]);
+        $recipient->is_self = true;
+        $recipient->save();
+
+        return $recipient;
+    }
+
+    /**
      * How this user can be paid back, ordered the way they should display.
      *
      * @return HasMany<PaymentMethod, $this>

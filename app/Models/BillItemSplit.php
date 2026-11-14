@@ -12,18 +12,21 @@ use Illuminate\Support\Carbon;
 
 /**
  * One recipient's share of one bill item, stored as the resolved amount rather
- * than a percentage or a share count — see docs/split-math.md.
+ * than a percentage — see docs/split-math.md. `shares` is the weight it was
+ * resolved from (1 each for an even split), or null for an exact amount; it is
+ * kept for display only and never re-derives `amount_cents`.
  *
  * @property string $id
  * @property string $bill_item_id
  * @property string $recipient_id
  * @property int $amount_cents
+ * @property int|null $shares
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read BillItem $billItem
  * @property-read Recipient $recipient
  */
-#[Fillable(['recipient_id', 'amount_cents'])]
+#[Fillable(['recipient_id', 'amount_cents', 'shares'])]
 class BillItemSplit extends Model
 {
     /** @use HasFactory<BillItemSplitFactory> */
@@ -52,6 +55,7 @@ class BillItemSplit extends Model
     {
         return [
             'amount_cents' => 'integer',
+            'shares' => 'integer',
         ];
     }
 }

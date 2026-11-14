@@ -23,7 +23,9 @@ Splitting one item's total evenly across N recipients rarely comes out even. $10
 
 For a $10.00 item split evenly three ways: $3.34, $3.33, $3.33. Someone gets the extra cent, it sums to exactly $10.00, and — because the result is stored, not recomputed — it stays that way even if this algorithm is later changed.
 
-This only applies to an **equal** split of one item. A custom split (the organizer typing in "$4.00 for Alex, $6.00 for Sam") is just the numbers the organizer entered; there's nothing to compute.
+The same method handles a **split by shares**: weights instead of equal parts. A $10.00 item split 2:1 is $6.67 and $3.33 — the 2-share person's exact share is $6.666…, the largest fractional part, so they get the leftover cent.
+
+An **exact-amount** split (the organizer typing in "$4.00 for Alex, $5.50 for Sam" on a $10.00 item) is just the numbers entered; there's nothing to compute. Those numbers may add up to less than the item — the 50¢ left over is the owner's, exactly like an unassigned item — but never more, which would invent money nobody spent.
 
 ## Bill-level totals
 
@@ -70,12 +72,18 @@ Total:                $124.10
 
 ## Allocating a bill across recipients
 
-Bill-level money has to become per-person money before a payment request can be sent. `AllocateBillTotal` does that, once, at that moment:
+Bill-level money has to become per-person money before a payment request can be sent. `AllocateBillTotal` does that, once per send, across **everyone on the bill with items** — including the owner, if they put themselves on it:
 
 1. Start from each recipient's assigned item total. Item modifiers are already folded into `BillItem.total_cents`, so extra cheese follows the person who ordered the burger without any allocation step.
 2. Take everything the bill adds on top of its items as one pool: both modifier stages, plus tax and tip (`Bill::billLevelAmountCents()`, i.e. `total_cents - subtotal_cents`).
 3. Allocate that pool in proportion to each recipient's share of the assigned item total, using the same largest-remainder method described above — floors first, then the leftover cents to the largest fractional parts, ties broken by recipient id.
 4. Each recipient owes their item total plus their slice of the pool. The amounts sum to exactly the bill total.
+
+Proportional is the default for everything bill-level; assigning a fee, tax or tip to one person instead is backlog ([#28](https://github.com/ShaneRich5/payup/issues/28)).
+
+**Every send allocates the whole bill**, then creates requests only for people without a live one. Allocating just the people in the current batch would give each batch the entire pool again and charge tax, tip and fees twice ([#48](https://github.com/ShaneRich5/payup/issues/48)). This is only safe because a bill with live requests is locked: the allocation can't move between batches, so a reissued request asks for exactly what the cancelled one did, and the live requests plus the owner's share always add up.
+
+**The owner's own share** is allocated like anyone else's — that's what makes a bill with the owner's dishes on it balance — but no request is created for it. The bill page shows it as "Your share".
 
 The pool is allocated as a whole rather than per modifier: allocating each modifier separately would round five times instead of once and hand out five separate leftover cents, for no gain in explainability.
 
@@ -101,6 +109,10 @@ Two edge cases worth knowing:
 - Sum of one item's splits equals that item's `total_cents` for an equal split, including an item whose price isn't evenly divisible by the number of people on it.
 - Recipients are asked for their own assigned items plus a share of the pool proportional to those items — not an equal cut.
 - An item assigned to nobody is billed to nobody.
+- An item split by shares sums to its total, with the leftover cent going to the largest fractional share.
+- Exact amounts that add up to less than the item leave the shortfall unassigned; amounts that add up to more are refused.
+- Cancelling one request and sending again reissues it for the same amount, and the live requests still total the assigned items plus the pool once — never the pool twice.
+- The owner's own share is part of the allocation but never becomes a request.
 
 ## Splits are stored, not derived
 

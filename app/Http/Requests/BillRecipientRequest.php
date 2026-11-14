@@ -2,18 +2,25 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Bill;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Validator;
 
 class BillRecipientRequest extends FormRequest
 {
     /**
-     * Determine if the user is authorized to make this request.
+     * Checked before validation, so someone else's bill is a 404 rather than
+     * a list of validation errors about it.
      */
-    public function authorize(): bool
+    public function authorize(): Response
     {
-        return true;
+        /** @var Bill $bill */
+        $bill = $this->route('bill');
+
+        return Gate::inspect('update', $bill);
     }
 
     /**
