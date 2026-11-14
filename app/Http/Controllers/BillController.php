@@ -6,6 +6,7 @@ use App\Actions\CreateBill;
 use App\Actions\SendPaymentRequests;
 use App\Actions\UpdateBill;
 use App\BillModifierCalculationType;
+use App\Concerns\FormatsPaymentRequests;
 use App\Http\Requests\BillRequest;
 use App\Models\Bill;
 use App\Models\BillItem;
@@ -25,6 +26,8 @@ use Inertia\Response;
 
 class BillController extends Controller
 {
+    use FormatsPaymentRequests;
+
     /**
      * List the bills the current user owns.
      */
@@ -77,7 +80,9 @@ class BillController extends Controller
     {
         Gate::authorize('view', $bill);
 
-        $found = $bill->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient');
+        $found = $bill->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient', 'paymentRequests.events', 'paymentRequests.payments', 'paymentRequests.reminders');
+
+        $found->paymentRequests->each->setRelation('bill', $found);
 
         $allocated = $found->items
             ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)
@@ -140,14 +145,9 @@ class BillController extends Controller
                         'allocated_cents' => $allocated->get($recipient->id, 0),
                         'share_cents' => $shares[$recipient->id] ?? 0,
                     ]),
-                'payment_requests' => $found->paymentRequests->map(fn (PaymentRequest $paymentRequest): array => [
-                    'id' => $paymentRequest->id,
-                    'recipient_name' => $paymentRequest->recipient->name,
-                    'amount_cents' => $paymentRequest->amount_cents,
-                    'status' => $paymentRequest->status->value,
-                    'status_label' => $paymentRequest->status->label(),
-                    'url' => route('payment-requests.show', $paymentRequest->token),
-                ]),
+                'payment_requests' => $found->paymentRequests->map(
+                    fn (PaymentRequest $paymentRequest): array => $this->ownerPaymentRequestPayload($paymentRequest),
+                ),
             ],
             'providers' => collect(PaymentProvider::cases())->map(fn (PaymentProvider $provider): array => [
                 'value' => $provider->value,
