@@ -49,6 +49,20 @@ class BillRecipientRequest extends FormRequest
     }
 
     /**
+     * The validated person, narrowed to the shape AddRecipientToBill accepts.
+     *
+     * @return array{name: string, email: ?string, phone: ?string}
+     */
+    public function recipientDetails(): array
+    {
+        return [
+            'name' => $this->string('name')->toString(),
+            'email' => $this->string('email')->toString() ?: null,
+            'phone' => $this->string('phone')->toString() ?: null,
+        ];
+    }
+
+    /**
      * A name already in the address book is reused rather than rejected — that is
      * the point of recipients. Only adding the same person to the same bill twice
      * is an error.
