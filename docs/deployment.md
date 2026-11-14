@@ -45,10 +45,10 @@ The image build has been failing on `main` since September, so these come first.
 - [ ] **Fix the Docker build.**
   - [ ] Drop `postcss.config.js` from the `COPY` line in the frontend stage. The file doesn't exist, and this is the current CI failure.
   - [ ] Build the frontend in a stage that has PHP and `vendor/`. Wayfinder's Vite plugin runs `php artisan wayfinder:generate`, and the generated `resources/js/{actions,routes,wayfinder}` folders are gitignored, so the Node-only stage will fail as soon as the `COPY` is fixed.
-- [ ] **Install `pdo_pgsql`** in place of `pdo_sqlite`. The Postgres driver isn't installed at the moment.
+- [x] **Install `pdo_pgsql`.** Installed alongside `pdo_sqlite`, which local runs and tests still use.
 - [ ] **Replace `php -S`.** That's PHP's development server, which handles one request at a time. Use FrankenPHP's `php-server` (no Composer change needed) or nginx + php-fpm.
 - [ ] **Cache config at container start, not at build time.** Environment variables only exist at runtime. Start with `php artisan optimize && <server>`.
-- [ ] **Add `.env` to `.dockerignore`.** A local `docker build` currently copies your `.env`, including your Anthropic key, into the image.
+- [x] **Add `.env` to `.dockerignore`.** A local `docker build` used to copy your `.env`, including your Anthropic key, into the image.
 - [ ] **Trust Dokku's proxy.** Add `$middleware->trustProxies(at: '*');` in `bootstrap/app.php`. Dokku's nginx terminates TLS, so without this Laravel builds `http://` links and redirects. Trusting all proxies is safe because the container can only be reached through Dokku's nginx.
 - [ ] **Add `app.json`** so Dokku runs migrations before switching traffic, and only switches once the new container answers:
 
@@ -163,12 +163,17 @@ dokku config:set --no-restart payup-v2 \
     SESSION_DRIVER=database SESSION_SECURE_COOKIE=true \
     CACHE_STORE=database QUEUE_CONNECTION=sync \
     MAIL_MAILER=log \
-    OCR_DRIVER=anthropic ANTHROPIC_API_KEY='<key>' ANTHROPIC_OCR_MODEL=claude-sonnet-5
+    OCR_DRIVER=anthropic ANTHROPIC_API_KEY='<key>' ANTHROPIC_OCR_MODEL=claude-sonnet-5 \
+    SENTRY_LARAVEL_DSN='<dsn>' SENTRY_ENVIRONMENT=production SENTRY_TRACES_SAMPLE_RATE=0.1
+
+# Browser error reporting is baked in by Vite at build time, so it is a build arg, not runtime config
+dokku docker-options:add payup-v2 build '--build-arg VITE_SENTRY_DSN=<dsn>'
 ```
 
 A few of those settings deserve a note:
 
 - `QUEUE_CONNECTION=sync`: there is no worker, so anything queued in the future runs inline rather than piling up in the `jobs` table unprocessed.
+- `SENTRY_*`: server errors go to Sentry from `bootstrap/app.php`, browser errors from `resources/js/lib/sentry.ts`. Default PII is off and there is no session replay, because the pay page shows people's payment handles. Run `dokku run payup-v2 php artisan sentry:test` once after the first deploy.
 - `MAIL_MAILER=log`: password-reset and verification emails go to the log, which is fine for two users. Fix a lockout with `dokku run payup-v2 php artisan tinker`. When friends join, switch to Resend's or Postmark's SMTP. Both have free tiers, and SMTP needs no new Composer package.
 
 **DNS:** add an `A` record for `next.payup.devcorestudios.com` pointing at the droplet.
@@ -199,7 +204,7 @@ Register both accounts, scan a real receipt, then add an uptime check against `h
 
 ## 6. Cut over from the old app
 
-Settle the two open questions in [`decisions.md`](decisions.md) first: whether the old app has data worth migrating, and whether to keep this subdomain.
+The old app has no data to migrate, so the rebuild starts clean. Settle whether to keep this subdomain first (see [`decisions.md`](decisions.md)).
 
 ```sh
 dokku domains:remove <old-app> payup.devcorestudios.com
@@ -238,7 +243,7 @@ Migrations run on every deploy, so a rollback doesn't undo a schema change. Make
 
 The alpha and beta steps are in the Hosting Architecture section of the Payup Notion page:
 
-- **Alpha:** Sanctum API for the Expo app, a mail provider, Sentry.
+- **Alpha:** Sanctum API for the Expo app, a mail provider, and Sentry for the Expo app (`@sentry/react-native`, a separate Sentry project). Sentry for the web app is already in place.
 - **Beta:**
   - a `payup-staging` Dokku app ([#15](https://github.com/ShaneRich5/payup/issues/15));
   - CI deploys ([#3](https://github.com/ShaneRich5/payup/issues/3));
@@ -247,6 +252,5 @@ The alpha and beta steps are in the Hosting Architecture section of the Payup No
 
 ## Open decisions
 
-- **Old app data:** migrate it or start clean? (`decisions.md`, "Is there production data to migrate?")
 - **Domain:** keep `payup.devcorestudios.com`?
 - **Registration:** leave it open? Until the beta invite gate exists, anyone who finds the URL can sign up and run receipt scans on your Anthropic key. The spend limit caps the damage. Turning off Fortify's registration feature after both accounts exist closes it.
