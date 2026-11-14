@@ -10,6 +10,7 @@ use App\Models\Recipient;
 use App\Models\User;
 use App\PaymentProvider;
 use App\PaymentRequestStatus;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia;
 
@@ -184,6 +185,72 @@ test('payment requests cannot be sent for a bill owned by someone else', functio
         ->assertNotFound();
 
     $this->assertDatabaseCount('payment_requests', 0);
+});
+
+test('a cancelled request is reissued for the same amount on the next send', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create([
+        'subtotal_cents' => 3000,
+        'total_cents' => 3600,
+    ]);
+    [$alex, $jordan] = Recipient::factory()->for($user, 'owner')->count(2)->create()->all();
+    $bill->recipients()->attach([$alex->id, $jordan->id]);
+    BillItem::factory()->for($bill)->create(['total_cents' => 2000])
+        ->splits()->create(['recipient_id' => $alex->id, 'amount_cents' => 2000]);
+    BillItem::factory()->for($bill)->create(['total_cents' => 1000])
+        ->splits()->create(['recipient_id' => $jordan->id, 'amount_cents' => 1000]);
+
+    $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
+    $cancelled = PaymentRequest::where('recipient_id', $jordan->id)->sole();
+    $this->actingAs($user)->post(route('payment-requests.cancel', $cancelled));
+
+    $this->actingAs($user)->post(route('bills.payment-requests.store', $bill))
+        ->assertSessionHasNoErrors();
+
+    // Jordan's share of the $6.00 pool, not the whole pool a second time.
+    $reissued = PaymentRequest::where('recipient_id', $jordan->id)->where('status', '!=', 'cancelled')->sole();
+    expect($reissued->amount_cents)->toBe(1200);
+    expect($reissued->token)->not->toBe($cancelled->token);
+    expect($cancelled->refresh()->status)->toBe(PaymentRequestStatus::Cancelled);
+
+    expect($bill->activePaymentRequests()->sum('amount_cents'))->toBe(3600);
+});
+
+test('the owner\'s own share counts towards the split but is never requested', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->for($user, 'owner')->create([
+        'subtotal_cents' => 3000,
+        'total_cents' => 3600,
+    ]);
+    $me = Recipient::factory()->for($user, 'owner')->self()->create();
+    $alex = Recipient::factory()->for($user, 'owner')->create();
+    $bill->recipients()->attach([$me->id, $alex->id]);
+    BillItem::factory()->for($bill)->create(['total_cents' => 2000])
+        ->splits()->create(['recipient_id' => $me->id, 'amount_cents' => 2000]);
+    BillItem::factory()->for($bill)->create(['total_cents' => 1000])
+        ->splits()->create(['recipient_id' => $alex->id, 'amount_cents' => 1000]);
+
+    $this->actingAs($user)->post(route('bills.payment-requests.store', $bill));
+
+    // Alex is asked for a third of the tax and tip, not all of it.
+    expect(PaymentRequest::sole()->recipient_id)->toBe($alex->id);
+    expect(PaymentRequest::sole()->amount_cents)->toBe(1200);
+
+    $this->actingAs($user)->get(route('bills.show', $bill))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bill.recipients.0.is_self', true)
+            ->where('bill.recipients.0.share_cents', 2400)
+            ->where('bill.can_send_requests', false));
+});
+
+test('only one live request may exist per person per bill', function () {
+    $bill = Bill::factory()->create();
+    $recipient = Recipient::factory()->create();
+    PaymentRequest::factory()->for($bill)->for($recipient)->cancelled()->create();
+    PaymentRequest::factory()->for($bill)->for($recipient)->create();
+
+    expect(fn () => PaymentRequest::factory()->for($bill)->for($recipient)->create())
+        ->toThrow(UniqueConstraintViolationException::class);
 });
 
 test('a request is marked paid, optionally with how', function () {

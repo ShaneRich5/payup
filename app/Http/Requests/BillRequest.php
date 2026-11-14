@@ -5,19 +5,26 @@ namespace App\Http\Requests;
 use App\BillModifierCalculationType;
 use App\BillModifierOperation;
 use App\BillModifierStage;
+use App\Models\Bill;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class BillRequest extends FormRequest
 {
     /**
-     * Determine if the user is authorized to make this request.
+     * Anyone signed in may create a bill. Changing one goes through
+     * BillPolicy, before validation, so someone else's bill is a 404 and a
+     * locked one is refused rather than validated.
      */
-    public function authorize(): bool
+    public function authorize(): Response|bool
     {
-        return true;
+        $bill = $this->route('bill');
+
+        return $bill instanceof Bill ? Gate::inspect('update', $bill) : true;
     }
 
     /**

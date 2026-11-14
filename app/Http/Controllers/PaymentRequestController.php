@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Actions\SendPaymentRequests;
 use App\BillModifierOperation;
 use App\Concerns\FormatsPaymentMethods;
-use App\Concerns\ResolvesOwnBill;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\BillModifier;
@@ -16,28 +15,30 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PaymentRequestController extends Controller
 {
-    use FormatsPaymentMethods, ResolvesOwnBill;
+    use FormatsPaymentMethods;
 
     /**
-     * Generate a request for every recipient on the bill who doesn't already
-     * have one, for an equal share of the bill total.
+     * Generate a request for every recipient on the bill who has items and no
+     * live request yet — including anyone whose earlier request was cancelled.
+     * Allowed on a locked bill, since it only fills gaps.
      */
-    public function store(Request $request, string $bill, SendPaymentRequests $sendPaymentRequests): RedirectResponse
+    public function store(Bill $bill, SendPaymentRequests $sendPaymentRequests): RedirectResponse
     {
-        $found = $this->findOwnBill($request, $bill);
+        Gate::authorize('view', $bill);
 
-        $sent = $sendPaymentRequests->handle($found);
+        $sent = $sendPaymentRequests->handle($bill);
 
         Inertia::flash('toast', [
             'type' => 'success',
             'message' => $sent->isEmpty()
-                ? __('Everyone on this bill already has a request.')
+                ? __('Everyone with items on this bill already has a request.')
                 : trans_choice('Sent :count payment request.|Sent :count payment requests.', $sent->count(), ['count' => $sent->count()]),
         ]);
 

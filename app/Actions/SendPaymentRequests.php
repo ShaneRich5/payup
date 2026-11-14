@@ -18,21 +18,25 @@ class SendPaymentRequests
     }
 
     /**
-     * Generate one payment request per recipient on the bill who doesn't
-     * already have one, for what they were actually assigned.
+     * Generate a request for every recipient on the bill who has something
+     * assigned and no live request yet, for what they were actually assigned.
      *
-     * Each recipient's item total comes from their `BillItemSplit` rows; the
-     * bill-level pool (both modifier stages, tax, tip) is then allocated on top
-     * in proportion to that total. Items nobody was assigned are not requested
-     * from anyone — the owner covers them. See docs/split-math.md.
+     * The bill is allocated as a whole every time — items from each person's
+     * `BillItemSplit` rows, plus the bill-level pool (both modifier stages, tax,
+     * tip) in proportion to those items — and only then are the missing
+     * requests created from their slice of it. Allocating only the people
+     * being sent to in this batch would hand each batch the whole pool again
+     * and charge tax, tip and fees twice. Because a bill with live requests is
+     * locked (BillPolicy), the allocation can't have moved since the earlier
+     * requests went out, so a reissued request asks for exactly what the
+     * cancelled one did. See docs/split-math.md.
      *
-     * Two kinds of recipient are skipped:
+     * Skipped, and never sent anything:
      *
-     * - those who already have a request for this bill, since the database
-     *   enforces one request per (bill, recipient) and there is no reissue path;
-     * - those with nothing assigned yet, because that same constraint would
-     *   make a $0 request permanent and block ever billing them properly once
-     *   they do have items. A later send picks them up.
+     * - recipients who already have a live (non-cancelled) request;
+     * - recipients with nothing assigned, rather than locking in a $0 ask;
+     * - the owner's own entry, whose share is part of the allocation so the
+     *   bill balances, but who isn't going to pay themselves.
      *
      * @return Collection<int, PaymentRequest>
      */
@@ -41,37 +45,61 @@ class SendPaymentRequests
         return DB::transaction(function () use ($bill): Collection {
             $bill->loadMissing('items.splits', 'recipients');
 
-            $splitTotals = $bill->items
-                ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)
-                ->groupBy('recipient_id')
-                ->map(fn (Collection $splits): int => (int) $splits->sum('amount_cents'));
+            $itemShares = $this->itemSharesByRecipient($bill);
 
-            $existingRecipientIds = $bill->paymentRequests()->pluck('recipient_id');
-
-            $pendingRecipients = $bill->recipients
-                ->whereNotIn('id', $existingRecipientIds)
-                ->filter(fn (Recipient $recipient): bool => $splitTotals->get($recipient->id, 0) > 0);
-
-            if ($pendingRecipients->isEmpty()) {
+            if ($itemShares === []) {
                 return new Collection;
             }
 
-            $itemShares = $pendingRecipients
-                ->mapWithKeys(fn (Recipient $recipient): array => [
-                    $recipient->id => $splitTotals->get($recipient->id, 0),
-                ])
-                ->all();
-
             $amounts = $this->allocator->handle($bill, $itemShares);
 
-            return $pendingRecipients->map(fn ($recipient): PaymentRequest => $bill->paymentRequests()->create([
-                'recipient_id' => $recipient->id,
-                'owner_id' => $bill->owner_id,
-                'amount_cents' => $amounts[$recipient->id],
-                'currency' => $bill->currency,
-                'status' => PaymentRequestStatus::Sent,
-                'sent_at' => now(),
-            ]));
+            $requestedRecipientIds = $bill->activePaymentRequests()->pluck('recipient_id');
+
+            return $bill->recipients
+                ->filter(fn (Recipient $recipient): bool => array_key_exists($recipient->id, $itemShares))
+                ->reject(fn (Recipient $recipient): bool => $recipient->is_self)
+                ->whereNotIn('id', $requestedRecipientIds)
+                ->values()
+                ->map(fn (Recipient $recipient): PaymentRequest => $bill->paymentRequests()->create([
+                    'recipient_id' => $recipient->id,
+                    'owner_id' => $bill->owner_id,
+                    'amount_cents' => $amounts[$recipient->id],
+                    'currency' => $bill->currency,
+                    'status' => PaymentRequestStatus::Sent,
+                    'sent_at' => now(),
+                ]));
         });
+    }
+
+    /**
+     * What each person on the bill would be asked for if requests went out
+     * now: their items plus their share of the pool. The owner's own share is
+     * included, which is how the bill page shows "Your share".
+     *
+     * @return array<string, int> recipient id => cents
+     */
+    public function preview(Bill $bill): array
+    {
+        $bill->loadMissing('items.splits', 'recipients');
+
+        return $this->allocator->handle($bill, $this->itemSharesByRecipient($bill));
+    }
+
+    /**
+     * Each recipient on the bill's assigned item total, leaving out anyone
+     * with nothing assigned.
+     *
+     * @return array<string, int>
+     */
+    private function itemSharesByRecipient(Bill $bill): array
+    {
+        $onBill = $bill->recipients->pluck('id')->all();
+
+        return $bill->items
+            ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)
+            ->groupBy('recipient_id')
+            ->map(fn (Collection $splits): int => (int) $splits->sum('amount_cents'))
+            ->filter(fn (int $cents, string $recipientId): bool => $cents > 0 && in_array($recipientId, $onBill, true))
+            ->all();
     }
 }

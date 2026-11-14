@@ -51,6 +51,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereUlid('bill')
         ->name('bills.recipients.store');
 
+    Route::post('bills/{bill}/recipients/me', [BillRecipientController::class, 'storeSelf'])
+        ->whereUlid('bill')
+        ->name('bills.recipients.store-self');
+
     Route::delete('bills/{bill}/recipients/{recipient}', [BillRecipientController::class, 'destroy'])
         ->whereUlid(['bill', 'recipient'])
         ->name('bills.recipients.destroy');
