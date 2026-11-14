@@ -36,12 +36,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::apiResource('payment-methods', PaymentMethodController::class)
             ->parameters(['payment-methods' => 'paymentMethod'])
-            ->whereUlid('paymentMethod');
+            ->whereUlid('paymentMethod')
+            ->middlewareFor(['store', 'update', 'destroy'], 'throttle:owner-writes');
 
         Route::apiResource('preview-links', PreviewLinkController::class)
             ->only(['index', 'store', 'destroy'])
             ->parameters(['preview-links' => 'previewLink'])
-            ->whereUlid('previewLink');
+            ->whereUlid('previewLink')
+            ->middlewareFor(['store', 'destroy'], 'throttle:owner-writes');
 
         Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
             ->middleware('throttle:receipt-scans')
