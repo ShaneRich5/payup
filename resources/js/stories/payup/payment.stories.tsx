@@ -53,6 +53,9 @@ const requests: PaymentRequestData[] = [
     id: String(index),
     recipient_name: String(name),
     amount_cents: Number(cents),
+    paid_cents: status === 'paid' ? Number(cents) : 0,
+    outstanding_cents:
+        status === 'paid' || status === 'cancelled' ? 0 : Number(cents),
     status: String(status),
     status_label: String(label),
     url: `https://payup.test/pay/token-${index}`,

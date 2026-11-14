@@ -80,7 +80,7 @@ class BillController extends Controller
     {
         Gate::authorize('view', $bill);
 
-        $found = $bill->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient', 'paymentRequests.events');
+        $found = $bill->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient', 'paymentRequests.events', 'paymentRequests.payments');
 
         $allocated = $found->items
             ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)

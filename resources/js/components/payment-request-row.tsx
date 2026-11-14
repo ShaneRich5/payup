@@ -1,11 +1,14 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import InputError from '@/components/input-error';
 import PaymentRequestActivity from '@/components/payment-request-activity';
 import type { PaymentRequestEventData } from '@/components/payment-request-activity';
 import PersonAvatar from '@/components/person-avatar';
 import StatusPill from '@/components/status-pill';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
     Select,
     SelectContent,
@@ -21,6 +24,8 @@ export type PaymentRequestData = {
     id: string;
     recipient_name: string;
     amount_cents: number;
+    paid_cents: number;
+    outstanding_cents: number;
     status: string;
     status_label: string;
     url: string;
@@ -34,6 +39,7 @@ const statusLine: Record<string, string> = {
     sent: 'Sent · not opened yet',
     viewed: 'Opened their link',
     reported_paid: 'Says they paid · check it came through',
+    partially_paid: 'Part paid',
     paid: 'Marked paid',
     cancelled: 'Request cancelled',
 };
@@ -42,43 +48,45 @@ export default function PaymentRequestRow({
     request,
     currency,
     providers,
+    context,
 }: {
     request: PaymentRequestData;
     currency: string;
     providers: ProviderOption[];
+    /** A second line under the name, e.g. the bill on the cross-bill list. */
+    context?: string;
 }) {
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const amountId = useId();
     const [copiedText, copy] = useClipboard();
     const [isOpen, setIsOpen] = useState(false);
     const [method, setMethod] = useState('');
+    const [amount, setAmount] = useState('');
     const isCopied = copiedText === request.url;
     const isSettled =
         request.status === 'paid' || request.status === 'cancelled';
+    const isReported = request.status === 'reported_paid';
+    const hasPayments = request.paid_cents > 0;
+    const reportedLabel = providers.find(
+        (provider) => provider.value === request.reported_payment_method,
+    )?.label;
 
-    const markAsPaid = () => {
+    const recordPayment = (paymentMethod: string) => {
         router.post(
             markPaid.url(request.id),
-            method ? { payment_method: method } : {},
-            { preserveScroll: true },
+            {
+                ...(paymentMethod ? { payment_method: paymentMethod } : {}),
+                ...(amount ? { amount } : {}),
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setAmount(''),
+            },
         );
     };
 
     const cancelRequest = () => {
         router.post(cancel.url(request.id), {}, { preserveScroll: true });
-    };
-
-    const isReported = request.status === 'reported_paid';
-    const reportedLabel = providers.find(
-        (provider) => provider.value === request.reported_payment_method,
-    )?.label;
-
-    const confirmReport = () => {
-        router.post(
-            markPaid.url(request.id),
-            request.reported_payment_method
-                ? { payment_method: request.reported_payment_method }
-                : {},
-            { preserveScroll: true },
-        );
     };
 
     const dismissPaymentReport = () => {
@@ -103,8 +111,16 @@ export default function PaymentRequestRow({
                     <span className="truncate text-[15px] font-bold">
                         {request.recipient_name}
                     </span>
+                    {context && (
+                        <span className="text-foreground/80 truncate text-[13px]">
+                            {context}
+                        </span>
+                    )}
                     <span className="text-muted-foreground truncate text-[13px]">
-                        {statusLine[request.status] ?? request.status_label}
+                        {request.status === 'partially_paid'
+                            ? `${formatMoney(request.paid_cents, currency)} received · ${formatMoney(request.outstanding_cents, currency)} to go`
+                            : (statusLine[request.status] ??
+                              request.status_label)}
                     </span>
                 </span>
                 <span className="flex flex-col items-end gap-1.5">
@@ -131,7 +147,12 @@ export default function PaymentRequestRow({
                                 <Button
                                     type="button"
                                     className="text-[13px]"
-                                    onClick={confirmReport}
+                                    onClick={() =>
+                                        recordPayment(
+                                            request.reported_payment_method ??
+                                                '',
+                                        )
+                                    }
                                 >
                                     <Check />
                                     Yes, it's paid
@@ -149,30 +170,56 @@ export default function PaymentRequestRow({
                     )}
 
                     {!isSettled && !isReported && (
-                        <Select value={method} onValueChange={setMethod}>
-                            <SelectTrigger
-                                className="w-full"
-                                aria-label="How they paid"
-                            >
-                                <SelectValue placeholder="Paid how? (optional)" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {providers.map((provider) => (
-                                    <SelectItem
-                                        key={provider.value}
-                                        value={provider.value}
-                                    >
-                                        {provider.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                        <div className="grid grid-cols-[1fr_8rem] gap-2">
+                            <Select value={method} onValueChange={setMethod}>
+                                <SelectTrigger
+                                    className="w-full"
+                                    aria-label="How they paid"
+                                >
+                                    <SelectValue placeholder="Paid how? (optional)" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {providers.map((provider) => (
+                                        <SelectItem
+                                            key={provider.value}
+                                            value={provider.value}
+                                        >
+                                            {provider.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <div className="flex flex-col">
+                                <Label htmlFor={amountId} className="sr-only">
+                                    Amount received (leave blank for all of
+                                    it)
+                                </Label>
+                                <Input
+                                    id={amountId}
+                                    inputMode="decimal"
+                                    value={amount}
+                                    onChange={(event) =>
+                                        setAmount(event.target.value)
+                                    }
+                                    placeholder={(
+                                        request.outstanding_cents / 100
+                                    ).toFixed(2)}
+                                    className="font-mono"
+                                />
+                            </div>
+                            <InputError
+                                message={errors.amount}
+                                className="col-span-2"
+                            />
+                        </div>
                     )}
 
                     <div
                         className={cn(
                             'grid gap-2',
-                            isSettled ? 'grid-cols-2' : 'grid-cols-3',
+                            isSettled || isReported
+                                ? 'grid-cols-2'
+                                : 'grid-cols-3',
                         )}
                     >
                         <Button
@@ -198,20 +245,21 @@ export default function PaymentRequestRow({
                                 Their page
                             </a>
                         </Button>
-                        {!isSettled && (
+                        {!isSettled && !isReported && (
                             <Button
                                 type="button"
                                 variant="outline"
                                 className="px-2 text-[13px]"
-                                onClick={markAsPaid}
+                                onClick={() => recordPayment(method)}
                             >
-                                Mark paid
+                                {amount ? 'Record' : 'Mark paid'}
                             </Button>
                         )}
                     </div>
 
                     <PaymentRequestActivity
                         events={request.events}
+                        currency={currency}
                         providerLabels={Object.fromEntries(
                             providers.map((provider) => [
                                 provider.value,
@@ -220,7 +268,7 @@ export default function PaymentRequestRow({
                         )}
                     />
 
-                    {!isSettled && (
+                    {!isSettled && !hasPayments && (
                         <button
                             type="button"
                             onClick={cancelRequest}

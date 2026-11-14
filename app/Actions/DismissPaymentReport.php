@@ -23,7 +23,7 @@ class DismissPaymentReport
 
         DB::transaction(function () use ($paymentRequest): void {
             $paymentRequest->forceFill([
-                'status' => $paymentRequest->viewed_at === null ? PaymentRequestStatus::Sent : PaymentRequestStatus::Viewed,
+                'status' => $paymentRequest->statusFromPayments(),
                 'reported_paid_at' => null,
                 'reported_payment_method' => null,
             ])->save();

@@ -1,9 +1,12 @@
+import { formatMoney } from '@/lib/utils';
+
 export type PaymentRequestEventData = {
     id: string;
     type: string;
     label: string;
     actor: string;
     payment_method: string | null;
+    amount_cents: number | null;
     occurred_at: string | null;
 };
 
@@ -14,12 +17,22 @@ const timeFormat = new Intl.DateTimeFormat(undefined, {
     minute: '2-digit',
 });
 
-function describe(event: PaymentRequestEventData, providerLabels: Record<string, string>): string {
-    if (event.payment_method === null) {
-        return event.label;
-    }
-
-    return `${event.label} · ${providerLabels[event.payment_method] ?? event.payment_method}`;
+function describe(
+    event: PaymentRequestEventData,
+    currency: string,
+    providerLabels: Record<string, string>,
+): string {
+    return [
+        event.label,
+        event.amount_cents === null
+            ? null
+            : formatMoney(event.amount_cents, currency),
+        event.payment_method === null
+            ? null
+            : (providerLabels[event.payment_method] ?? event.payment_method),
+    ]
+        .filter(Boolean)
+        .join(' · ');
 }
 
 /**
@@ -28,9 +41,11 @@ function describe(event: PaymentRequestEventData, providerLabels: Record<string,
  */
 export default function PaymentRequestActivity({
     events,
+    currency,
     providerLabels,
 }: {
     events: PaymentRequestEventData[];
+    currency: string;
     providerLabels: Record<string, string>;
 }) {
     if (events.length === 0) {
@@ -46,7 +61,7 @@ export default function PaymentRequestActivity({
                 {events.map((event) => (
                     <li key={event.id} className="flex flex-col text-[13px]">
                         <span className="font-semibold">
-                            {describe(event, providerLabels)}
+                            {describe(event, currency, providerLabels)}
                         </span>
                         {event.occurred_at && (
                             <time

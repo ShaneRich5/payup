@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property-read Recipient $recipient
  * @property-read User $owner
  * @property-read Collection<int, PaymentRequestEvent> $events
+ * @property-read Collection<int, PaymentRequestPayment> $payments
  */
 #[Fillable(['recipient_id', 'owner_id', 'amount_cents', 'currency', 'status', 'sent_at'])]
 class PaymentRequest extends Model
@@ -108,6 +109,51 @@ class PaymentRequest extends Model
             'ip_address' => $ipAddress,
             'user_agent' => $userAgent === null ? null : mb_substr($userAgent, 0, 255),
         ]);
+    }
+
+    /**
+     * Money the owner has recorded as received, oldest first.
+     *
+     * @return HasMany<PaymentRequestPayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(PaymentRequestPayment::class)->oldest()->orderBy('id');
+    }
+
+    /**
+     * Everything recorded as received so far.
+     */
+    public function paidCents(): int
+    {
+        if ($this->relationLoaded('payments')) {
+            return (int) $this->payments->sum('amount_cents');
+        }
+
+        return (int) $this->payments()->sum('amount_cents');
+    }
+
+    /**
+     * What's still owed. The frozen `amount_cents` never changes; payments
+     * only ever reduce this.
+     */
+    public function outstandingCents(): int
+    {
+        return max(0, $this->amount_cents - $this->paidCents());
+    }
+
+    /**
+     * Where an open request stands on its own evidence — what's been received
+     * and whether the payer has opened their link — ignoring any "I've paid"
+     * claim. Used when a claim is resolved without the request being settled.
+     */
+    public function statusFromPayments(): PaymentRequestStatus
+    {
+        return match (true) {
+            $this->paidCents() > 0 => PaymentRequestStatus::PartiallyPaid,
+            $this->viewed_at !== null => PaymentRequestStatus::Viewed,
+            default => PaymentRequestStatus::Sent,
+        };
     }
 
     /**

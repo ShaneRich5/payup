@@ -10,6 +10,7 @@ use App\Actions\ReportPaymentRequestPaid;
 use App\Actions\SendPaymentRequests;
 use App\BillModifierOperation;
 use App\Concerns\FormatsPaymentMethods;
+use App\Http\Requests\MarkPaymentRequestPaidRequest;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\BillModifier;
@@ -23,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -56,21 +58,16 @@ class PaymentRequestController extends Controller
      * said they paid. This is bookkeeping, not payment processing — see
      * docs/decisions.md.
      */
-    public function markPaid(Request $request, PaymentRequest $paymentRequest, MarkPaymentRequestPaid $markPaymentRequestPaid): RedirectResponse
+    public function markPaid(MarkPaymentRequestPaidRequest $request, PaymentRequest $paymentRequest, MarkPaymentRequestPaid $markPaymentRequestPaid): RedirectResponse
     {
         $this->authorizeOwnership($request, $paymentRequest);
 
-        $request->validate([
-            'payment_method' => ['nullable', Rule::enum(PaymentProvider::class)],
+        $markPaymentRequestPaid->handle($paymentRequest, $request->paymentMethod(), $request->amountCents());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $paymentRequest->status === PaymentRequestStatus::Paid ? __('Marked as paid.') : __('Payment recorded.'),
         ]);
-
-        $method = $request->filled('payment_method')
-            ? PaymentProvider::from($request->string('payment_method')->toString())
-            : null;
-
-        $markPaymentRequestPaid->handle($paymentRequest, $method);
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Marked as paid.')]);
 
         return back();
     }
@@ -83,7 +80,13 @@ class PaymentRequestController extends Controller
     {
         $this->authorizeOwnership($request, $paymentRequest);
 
-        $cancelPaymentRequest->handle($paymentRequest);
+        try {
+            $cancelPaymentRequest->handle($paymentRequest);
+        } catch (ValidationException $exception) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => collect($exception->errors())->flatten()->first()]);
+
+            return back();
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Request cancelled.')]);
 
@@ -148,6 +151,7 @@ class PaymentRequestController extends Controller
             'billTitle' => $paymentRequest->bill->title,
             'ownerName' => $paymentRequest->owner->name,
             'amountCents' => $paymentRequest->amount_cents,
+            'paidCents' => $paymentRequest->paidCents(),
             'currency' => $paymentRequest->currency,
             'status' => $paymentRequest->status->value,
             'reportedPaymentMethod' => $paymentRequest->reported_payment_method?->label(),

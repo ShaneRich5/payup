@@ -8,12 +8,14 @@ import {
     PayPageShell,
 } from '@/components/pay-page';
 import PayReport from '@/components/pay-report';
+import { formatMoney } from '@/lib/utils';
 
 type Props = {
     token: string;
     billTitle: string;
     ownerName: string;
     amountCents: number;
+    paidCents: number;
     currency: string;
     status: string;
     reportedPaymentMethod: string | null;
@@ -26,6 +28,7 @@ export default function PaymentRequestShow({
     billTitle,
     ownerName,
     amountCents,
+    paidCents,
     currency,
     status,
     reportedPaymentMethod,
@@ -35,6 +38,7 @@ export default function PaymentRequestShow({
     const isSettled = status === 'paid';
     const isCancelled = status === 'cancelled';
     const isReported = status === 'reported_paid';
+    const outstandingCents = Math.max(0, amountCents - paidCents);
 
     return (
         <>
@@ -59,11 +63,28 @@ export default function PaymentRequestShow({
                         }
                     />
 
+                    {paidCents > 0 && !isSettled && !isCancelled && (
+                        <p
+                            role="status"
+                            className="bg-success-soft text-success-strong rounded-xl px-4 py-3 text-center text-sm font-semibold"
+                        >
+                            <span className="font-mono">
+                                {formatMoney(paidCents, currency)}
+                            </span>{' '}
+                            of{' '}
+                            <span className="font-mono">
+                                {formatMoney(amountCents, currency)}
+                            </span>{' '}
+                            received · {formatMoney(outstandingCents, currency)}{' '}
+                            to go
+                        </p>
+                    )}
+
                     {!isSettled && !isCancelled && !isReported && (
                         <PayMethodsSection
                             ownerName={ownerName}
                             methods={paymentMethods}
-                            amountCents={amountCents}
+                            amountCents={outstandingCents}
                             note={billTitle}
                         />
                     )}

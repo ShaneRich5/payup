@@ -78,7 +78,7 @@ test('marking a request paid logs it with the method', function () {
 
     $event = $paymentRequest->events()->sole();
     expect($event->type)->toBe(PaymentRequestEventType::MarkedPaid)
-        ->and($event->metadata)->toBe(['payment_method' => 'venmo']);
+        ->and($event->metadata)->toBe(['payment_method' => 'venmo', 'amount_cents' => $paymentRequest->amount_cents]);
 });
 
 test('cancelling a request logs it', function () {
