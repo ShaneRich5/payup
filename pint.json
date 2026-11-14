@@ -3,9 +3,7 @@
     "rules": {
         "no_unused_imports": true,
         "ordered_imports": true,
-        "ordered_class_attributes": true,
         "no_extra_blank_lines": true,
-        "blank_line_after_class_opening": false,
         "single_line_empty_body": false,
         "method_chaining_indentation": true
     },

@@ -12,5 +12,6 @@ readonly class ReceiptLineItem
         public string $description,
         public int $quantity,
         public int $unitPriceCents,
-    ) {}
+    ) {
+    }
 }
