@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import type { PayableMethod } from '@/components/payable-method-list';
 import {
     PayAmountHeader,
+    PayCard,
     PayMethodsSection,
     PayPageShell,
 } from '@/components/pay-page';
@@ -26,18 +27,24 @@ export default function PreviewShow({
             </Head>
 
             <PayPageShell>
-                <PayAmountHeader
-                    ownerName={owner_name}
-                    amountCents={amount_cents}
-                    description={description}
-                />
+                <PayCard
+                    heading={
+                        description ? `${owner_name} / ${description}` : null
+                    }
+                >
+                    <PayAmountHeader
+                        ownerName={owner_name}
+                        amountCents={amount_cents}
+                        description={description}
+                    />
 
-                <PayMethodsSection
-                    ownerName={owner_name}
-                    methods={paymentMethods}
-                    amountCents={amount_cents}
-                    note={description ?? undefined}
-                />
+                    <PayMethodsSection
+                        ownerName={owner_name}
+                        methods={paymentMethods}
+                        amountCents={amount_cents}
+                        note={description ?? undefined}
+                    />
+                </PayCard>
             </PayPageShell>
         </>
     );

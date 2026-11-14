@@ -3,7 +3,11 @@ import { Share2 } from 'lucide-react';
 import { useState } from 'react';
 import PageHeader from '@/components/page-header';
 import type { PayableMethod } from '@/components/payable-method-list';
-import { PayAmountHeader, PayMethodsSection } from '@/components/pay-page';
+import {
+    PayAmountHeader,
+    PayCard,
+    PayMethodsSection,
+} from '@/components/pay-page';
 import type { ShareLinkData } from '@/components/share-link-row';
 import ShareLinkRow from '@/components/share-link-row';
 import StickyFooter from '@/components/sticky-footer';
@@ -89,7 +93,10 @@ export default function PaymentMethodsPreview({
                     </div>
                 </div>
 
-                <div className="bg-card mx-auto flex w-full max-w-md flex-col gap-5 rounded-2xl border p-5">
+                <PayCard
+                    heading={description ? `${name} / ${description}` : null}
+                    className="mx-auto w-full max-w-md"
+                >
                     <PayAmountHeader
                         ownerName={name}
                         amountCents={toCents(amount)}
@@ -113,7 +120,7 @@ export default function PaymentMethodsPreview({
                             </>
                         }
                     />
-                </div>
+                </PayCard>
 
                 {shareLinks.length > 0 && (
                     <section className="flex flex-col gap-2.5">

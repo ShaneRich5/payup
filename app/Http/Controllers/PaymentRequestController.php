@@ -3,10 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Actions\SendPaymentRequests;
+use App\BillModifierOperation;
 use App\Concerns\FormatsPaymentMethods;
 use App\Models\Bill;
+use App\Models\BillItem;
+use App\Models\BillModifier;
 use App\Models\PaymentRequest;
 use App\PaymentProvider;
+use App\PaymentRequestStatus;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -96,7 +102,77 @@ class PaymentRequestController extends Controller
             'currency' => $paymentRequest->currency,
             'status' => $paymentRequest->status->value,
             'paymentMethods' => $this->paymentMethodPayload($paymentRequest->owner),
+            'breakdown' => $paymentRequest->status === PaymentRequestStatus::Cancelled
+                ? null
+                : $this->breakdownPayload($paymentRequest),
         ]);
+    }
+
+    /**
+     * What this one recipient is paying for: their own items and the slice of
+     * tax, tip and fees on top. Only this recipient's splits are loaded, so
+     * nothing about anyone else on the bill — names or amounts — leaves the
+     * server. The extras are whatever the frozen request amount holds beyond
+     * the items, so the breakdown always adds up to the amount asked for.
+     *
+     * @return array{items: list<array{description: string, amount_cents: int, is_shared: bool}>, extras: array{amount_cents: int, label: string}|null}
+     */
+    private function breakdownPayload(PaymentRequest $paymentRequest): array
+    {
+        $recipientId = $paymentRequest->recipient_id;
+        $bill = $paymentRequest->bill;
+
+        $items = array_values($bill->items()
+            ->whereHas('splits', fn (Builder $query) => $query->where('recipient_id', $recipientId))
+            ->with(['splits' => fn (Relation $query) => $query->where('recipient_id', $recipientId)])
+            ->orderBy('id')
+            ->get()
+            ->map(function (BillItem $item): array {
+                $amountCents = (int) $item->splits->sum('amount_cents');
+
+                return [
+                    'description' => $item->description,
+                    'amount_cents' => $amountCents,
+                    'is_shared' => $amountCents < $item->total_cents,
+                ];
+            })
+            ->all());
+
+        $extrasCents = $paymentRequest->amount_cents - array_sum(array_column($items, 'amount_cents'));
+
+        return [
+            'items' => $items,
+            'extras' => $extrasCents === 0 ? null : [
+                'amount_cents' => $extrasCents,
+                'label' => $this->extrasLabel($bill),
+            ],
+        ];
+    }
+
+    /**
+     * Names the bill-level charges a payer's extras are made of — "Tax, tip &
+     * fees", "Tax & tip", "Discounts" — from what is actually on the bill.
+     */
+    private function extrasLabel(Bill $bill): string
+    {
+        $modifiers = $bill->modifiers()->where('amount_cents', '!=', 0)->get();
+
+        $parts = collect([
+            'tax' => $bill->tax_cents !== 0,
+            'tip' => $bill->tip_cents !== 0,
+            'fees' => $modifiers->contains(fn (BillModifier $modifier): bool => $modifier->operation === BillModifierOperation::Add),
+            'discounts' => $modifiers->contains(fn (BillModifier $modifier): bool => $modifier->operation === BillModifierOperation::Subtract),
+        ])->filter()->keys();
+
+        if ($parts->isEmpty()) {
+            return __('Adjustments');
+        }
+
+        $label = $parts->count() === 1
+            ? (string) $parts->first()
+            : $parts->slice(0, -1)->join(', ').' & '.$parts->last();
+
+        return ucfirst($label);
     }
 
     /**
