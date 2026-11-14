@@ -7,6 +7,7 @@ use App\Actions\DismissPaymentReport;
 use App\Actions\MarkPaymentRequestPaid;
 use App\Actions\RecordPaymentRequestView;
 use App\Actions\ReportPaymentRequestPaid;
+use App\Actions\SendPaymentRequestReminder;
 use App\Actions\SendPaymentRequests;
 use App\BillModifierOperation;
 use App\Concerns\FormatsPaymentMethods;
@@ -20,6 +21,7 @@ use App\Models\PaymentRequest;
 use App\Models\Recipient;
 use App\Models\User;
 use App\PaymentProvider;
+use App\PaymentRequestReminderChannel;
 use App\PaymentRequestStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -59,7 +61,7 @@ class PaymentRequestController extends Controller
             ->when($filter === 'outstanding', fn (Builder $query) => $query->whereIn('status', PaymentRequestStatus::outstanding()))
             ->when($filter === 'settled', fn (Builder $query) => $query->whereNotIn('status', PaymentRequestStatus::outstanding()))
             ->when($recipientId, fn (Builder $query) => $query->where('recipient_id', $recipientId))
-            ->with('bill', 'recipient', 'events', 'payments')
+            ->with('bill', 'recipient', 'events', 'payments', 'reminders')
             ->latest('sent_at')
             ->orderByDesc('id')
             ->paginate(25)
@@ -147,6 +149,35 @@ class PaymentRequestController extends Controller
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Request cancelled.')]);
+
+        return back();
+    }
+
+    /**
+     * Nudge the payer: email them their link, or record that the owner copied
+     * a reminder to send themselves.
+     */
+    public function remind(Request $request, PaymentRequest $paymentRequest, SendPaymentRequestReminder $sendPaymentRequestReminder): RedirectResponse
+    {
+        $this->authorizeOwnership($request, $paymentRequest);
+
+        $validated = $request->validate([
+            'channel' => ['required', Rule::in([PaymentRequestReminderChannel::Email->value, PaymentRequestReminderChannel::Manual->value])],
+        ]);
+
+        $channel = PaymentRequestReminderChannel::from($validated['channel']);
+
+        try {
+            $sendPaymentRequestReminder->handle($paymentRequest, $channel);
+        } catch (ValidationException $exception) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => collect($exception->errors())->flatten()->first()]);
+
+            return back();
+        }
+
+        if ($channel === PaymentRequestReminderChannel::Email) {
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('Reminder emailed to :name.', ['name' => $paymentRequest->recipient->name])]);
+        }
 
         return back();
     }

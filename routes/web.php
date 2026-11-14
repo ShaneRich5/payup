@@ -108,6 +108,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereUlid('paymentRequest')
         ->name('payment-requests.cancel');
 
+    Route::post('payment-requests/{paymentRequest}/remind', [PaymentRequestController::class, 'remind'])
+        ->whereUlid('paymentRequest')
+        ->name('payment-requests.remind');
+
     Route::post('payment-requests/{paymentRequest}/dismiss-report', [PaymentRequestController::class, 'dismissReport'])
         ->whereUlid('paymentRequest')
         ->name('payment-requests.dismiss-report');

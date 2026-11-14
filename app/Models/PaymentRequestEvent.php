@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  *
  * @property string $id
  * @property string $payment_request_id
+ * @property string|null $reminder_id
  * @property PaymentRequestEventType $type
  * @property PaymentRequestEventActor $actor
  * @property string|null $ip_address
@@ -25,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read PaymentRequest $paymentRequest
  */
-#[Fillable(['type', 'actor', 'ip_address', 'user_agent', 'metadata'])]
+#[Fillable(['reminder_id', 'type', 'actor', 'ip_address', 'user_agent', 'metadata'])]
 class PaymentRequestEvent extends Model
 {
     use HasUlids;

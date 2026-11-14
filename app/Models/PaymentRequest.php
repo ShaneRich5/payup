@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Number;
 
 /**
  * A tracked ask: "you owe this much for this bill, here is how to pay me."
@@ -44,6 +45,7 @@ use Illuminate\Support\Carbon;
  * @property-read User $owner
  * @property-read Collection<int, PaymentRequestEvent> $events
  * @property-read Collection<int, PaymentRequestPayment> $payments
+ * @property-read Collection<int, PaymentRequestReminder> $reminders
  */
 #[Fillable(['recipient_id', 'owner_id', 'amount_cents', 'currency', 'status', 'sent_at'])]
 class PaymentRequest extends Model
@@ -101,8 +103,10 @@ class PaymentRequest extends Model
         ?array $metadata = null,
         ?string $ipAddress = null,
         ?string $userAgent = null,
+        ?PaymentRequestReminder $reminder = null,
     ): PaymentRequestEvent {
         return $this->events()->create([
+            'reminder_id' => $reminder?->id,
             'type' => $type,
             'actor' => $actor,
             'metadata' => $metadata,
@@ -119,6 +123,30 @@ class PaymentRequest extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(PaymentRequestPayment::class)->oldest()->orderBy('id');
+    }
+
+    /**
+     * Every nudge sent to the payer about this request, oldest first.
+     *
+     * @return HasMany<PaymentRequestReminder, $this>
+     */
+    public function reminders(): HasMany
+    {
+        return $this->hasMany(PaymentRequestReminder::class)->oldest('sent_at')->orderBy('id');
+    }
+
+    /**
+     * A ready-to-paste nudge in the owner's voice, for when there's no email
+     * to send it to — they drop it in the group chat themselves.
+     */
+    public function reminderMessage(): string
+    {
+        return __('Hi :name, a quick reminder about :amount for :bill. You can pay me here: :url', [
+            'name' => $this->recipient->name,
+            'amount' => Number::currency($this->outstandingCents() / 100, in: $this->currency),
+            'bill' => $this->bill->title,
+            'url' => route('payment-requests.show', $this->token),
+        ]);
     }
 
     /**

@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { BellRing, Check, Copy, ExternalLink, Mail } from 'lucide-react';
 import { useId, useState } from 'react';
 import InputError from '@/components/input-error';
 import PaymentRequestActivity from '@/components/payment-request-activity';
@@ -18,7 +18,12 @@ import {
 } from '@/components/ui/select';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { cn, formatMoney } from '@/lib/utils';
-import { cancel, dismissReport, markPaid } from '@/routes/payment-requests';
+import {
+    cancel,
+    dismissReport,
+    markPaid,
+    remind,
+} from '@/routes/payment-requests';
 
 export type PaymentRequestData = {
     id: string;
@@ -30,6 +35,11 @@ export type PaymentRequestData = {
     status_label: string;
     url: string;
     reported_payment_method: string | null;
+    reminder: {
+        can_email: boolean;
+        email_available_at: string | null;
+        message: string;
+    } | null;
     events: PaymentRequestEventData[];
 };
 
@@ -94,6 +104,36 @@ export default function PaymentRequestRow({
 
     const dismissPaymentReport = () => {
         router.post(dismissReport.url(request.id), {}, { preserveScroll: true });
+    };
+
+    const reminder = request.reminder;
+    const isReminderCopied = reminder !== null && copiedText === reminder.message;
+    const emailBlocked = reminder?.email_available_at
+        ? new Date(reminder.email_available_at) > new Date()
+        : false;
+
+    const emailReminder = () => {
+        router.post(
+            remind.url(request.id),
+            { channel: 'email' },
+            { preserveScroll: true },
+        );
+    };
+
+    const copyReminder = async () => {
+        if (reminder === null) {
+            return;
+        }
+
+        if (!(await copy(reminder.message))) {
+            return;
+        }
+
+        router.post(
+            remind.url(request.id),
+            { channel: 'manual' },
+            { preserveScroll: true },
+        );
     };
 
     return (
@@ -259,6 +299,55 @@ export default function PaymentRequestRow({
                             </Button>
                         )}
                     </div>
+
+                    {reminder && (
+                        <div className="flex flex-col gap-1.5">
+                            <div
+                                className={cn(
+                                    'grid gap-2',
+                                    reminder.can_email
+                                        ? 'grid-cols-2'
+                                        : 'grid-cols-1',
+                                )}
+                            >
+                                {reminder.can_email && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="px-2 text-[13px]"
+                                        onClick={emailReminder}
+                                        disabled={emailBlocked}
+                                    >
+                                        <Mail />
+                                        Email reminder
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="px-2 text-[13px]"
+                                    onClick={copyReminder}
+                                >
+                                    {isReminderCopied ? <Check /> : <BellRing />}
+                                    {isReminderCopied
+                                        ? 'Reminder copied'
+                                        : 'Copy a reminder'}
+                                </Button>
+                            </div>
+                            {emailBlocked && reminder.email_available_at && (
+                                <p className="text-muted-foreground text-xs">
+                                    Emailed today. Next email after{' '}
+                                    {new Date(
+                                        reminder.email_available_at,
+                                    ).toLocaleTimeString(undefined, {
+                                        hour: 'numeric',
+                                        minute: '2-digit',
+                                    })}
+                                    .
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {billHref && (
                         <Button asChild variant="ghost" className="text-[13px]">

@@ -60,6 +60,7 @@ const requests: PaymentRequestData[] = [
     status_label: String(label),
     url: `https://payup.test/pay/token-${index}`,
     reported_payment_method: null,
+    reminder: null,
     events: [],
 }));
 
