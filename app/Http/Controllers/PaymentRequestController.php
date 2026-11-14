@@ -101,7 +101,11 @@ class PaymentRequestController extends Controller
             'amountCents' => $paymentRequest->amount_cents,
             'currency' => $paymentRequest->currency,
             'status' => $paymentRequest->status->value,
-            'paymentMethods' => $this->paymentMethodPayload($paymentRequest->owner),
+            // Handles only go to someone who still has something to pay: once a
+            // request is settled or called off, its link stops publishing them.
+            'paymentMethods' => in_array($paymentRequest->status, [PaymentRequestStatus::Paid, PaymentRequestStatus::Cancelled], true)
+                ? []
+                : $this->paymentMethodPayload($paymentRequest->owner),
             'breakdown' => $paymentRequest->status === PaymentRequestStatus::Cancelled
                 ? null
                 : $this->breakdownPayload($paymentRequest),
