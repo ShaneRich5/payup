@@ -23,10 +23,10 @@ export default function ShareLinkRow({ link }: { link: ShareLinkData }) {
     };
 
     return (
-        <li className="border-border space-y-2 rounded-md border p-3">
+        <li className="bg-card flex flex-col gap-2.5 rounded-xl border p-3.5">
             <div className="flex items-baseline justify-between gap-4">
                 <p className="min-w-0 truncate text-sm">
-                    <span className="font-medium">
+                    <span className="font-mono font-semibold">
                         {formatMoney(link.amount_cents)}
                     </span>
                     {link.description && (
@@ -48,13 +48,13 @@ export default function ShareLinkRow({ link }: { link: ShareLinkData }) {
                     readOnly
                     value={link.url}
                     onFocus={(event) => event.target.select()}
-                    className="h-8 text-sm"
+                    className="h-10 font-mono text-[13px]"
                 />
                 <Button
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="size-8 shrink-0"
+                    className="size-10 shrink-0"
                     onClick={() => copy(link.url)}
                 >
                     {isCopied ? (
@@ -68,7 +68,7 @@ export default function ShareLinkRow({ link }: { link: ShareLinkData }) {
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="size-8 shrink-0"
+                    className="size-10 shrink-0"
                     onClick={remove}
                 >
                     <Trash2 className="size-3.5" />

@@ -1,17 +1,15 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Share2 } from 'lucide-react';
 import { useState } from 'react';
-import Heading from '@/components/heading';
+import PageHeader from '@/components/page-header';
 import type { PayableMethod } from '@/components/payable-method-list';
-import { PayableMethodList } from '@/components/payable-method-list';
+import { PayAmountHeader, PayMethodsSection } from '@/components/pay-page';
 import type { ShareLinkData } from '@/components/share-link-row';
 import ShareLinkRow from '@/components/share-link-row';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import StickyFooter from '@/components/sticky-footer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useInitials } from '@/hooks/use-initials';
-import { formatMoney } from '@/lib/utils';
 import { index as paymentMethodsIndex } from '@/routes/payment-methods';
 import { store as storeShareLink } from '@/routes/preview-links';
 
@@ -29,7 +27,6 @@ export default function PaymentMethodsPreview({
     shareLinks: ShareLinkData[];
 }) {
     const { auth } = usePage().props;
-    const getInitials = useInitials();
     const [amount, setAmount] = useState('24.50');
     const [description, setDescription] = useState('Dinner last night');
     const [sharing, setSharing] = useState(false);
@@ -52,25 +49,35 @@ export default function PaymentMethodsPreview({
         <>
             <Head title="Preview your payment page" />
 
-            <div className="space-y-6">
-                <Heading
-                    title="Preview your payment page"
-                    description="Roughly what someone sees when you send them a payment request. Only you can see this — try different amounts below. Nothing here is sent until you share it."
-                />
+            <PageHeader
+                backHref={paymentMethodsIndex()}
+                backLabel="Back to get paid"
+                title="See what payers see"
+                description="Only you can see this until you share it"
+            />
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid gap-2">
-                        <Label htmlFor="amount">Amount</Label>
+            <div className="flex flex-col gap-5">
+                <div className="grid grid-cols-[7rem_1fr] gap-2.5">
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="amount" className="text-xs font-bold">
+                            Amount
+                        </Label>
                         <Input
                             id="amount"
                             inputMode="decimal"
                             value={amount}
                             onChange={(event) => setAmount(event.target.value)}
                             placeholder="0.00"
+                            className="text-right font-mono"
                         />
                     </div>
-                    <div className="grid gap-2">
-                        <Label htmlFor="description">For</Label>
+                    <div className="grid gap-1.5">
+                        <Label
+                            htmlFor="description"
+                            className="text-xs font-bold"
+                        >
+                            For
+                        </Label>
                         <Input
                             id="description"
                             value={description}
@@ -82,88 +89,60 @@ export default function PaymentMethodsPreview({
                     </div>
                 </div>
 
-                <div className="border-border bg-card mx-auto max-w-sm space-y-6 rounded-xl border p-6 shadow-sm">
-                    <div className="flex flex-col items-center gap-2 text-center">
-                        <Avatar className="size-12 rounded-full">
-                            <AvatarFallback className="bg-muted text-muted-foreground rounded-full">
-                                {getInitials(name)}
-                            </AvatarFallback>
-                        </Avatar>
-                        <p className="text-muted-foreground text-sm">
-                            You owe {name}
-                        </p>
-                        <p className="text-4xl font-semibold tabular-nums">
-                            {formatMoney(toCents(amount))}
-                        </p>
-                        {description && (
-                            <p className="text-muted-foreground text-sm">
-                                for {description}
-                            </p>
-                        )}
-                    </div>
-
-                    <div className="space-y-2">
-                        <p className="text-muted-foreground text-center text-sm">
-                            Pay however's easiest — they all land in the same
-                            place.
-                        </p>
-
-                        {paymentMethods.length === 0 ? (
-                            <p className="text-muted-foreground border-border rounded-lg border border-dashed p-4 text-center text-sm">
-                                You haven't added any payment methods yet, so
-                                this preview is an empty room.{' '}
+                <div className="bg-card mx-auto flex w-full max-w-md flex-col gap-5 rounded-2xl border p-5">
+                    <PayAmountHeader
+                        ownerName={name}
+                        amountCents={toCents(amount)}
+                        description={description}
+                    />
+                    <PayMethodsSection
+                        ownerName={name}
+                        methods={paymentMethods}
+                        amountCents={toCents(amount)}
+                        note={description || undefined}
+                        emptyMessage={
+                            <>
+                                You haven't added any payment methods yet.{' '}
                                 <Link
                                     href={paymentMethodsIndex()}
-                                    className="text-foreground underline underline-offset-4"
+                                    className="text-primary font-semibold"
                                 >
                                     Add one
                                 </Link>
                                 .
-                            </p>
-                        ) : (
-                            <PayableMethodList
-                                methods={paymentMethods}
-                                amountCents={toCents(amount)}
-                                note={description || undefined}
-                            />
-                        )}
-                    </div>
-
-                    <Button
-                        type="button"
-                        className="w-full"
-                        disabled={sharing || paymentMethods.length === 0}
-                        onClick={share}
-                    >
-                        <Share2 />
-                        {sharing ? 'Creating link...' : 'Share this preview'}
-                    </Button>
+                            </>
+                        }
+                    />
                 </div>
 
                 {shareLinks.length > 0 && (
-                    <div className="space-y-3">
-                        <h2 className="text-base font-medium">
+                    <section className="flex flex-col gap-2.5">
+                        <h2 className="text-[15px] font-extrabold">
                             Links you've shared
                         </h2>
-                        <ul className="space-y-2">
+                        <ul className="flex flex-col gap-2">
                             {shareLinks.map((link) => (
                                 <ShareLinkRow key={link.id} link={link} />
                             ))}
                         </ul>
-                    </div>
+                    </section>
                 )}
-
-                <p className="text-muted-foreground text-sm">
-                    Add or edit what people see at{' '}
-                    <Link
-                        href={paymentMethodsIndex()}
-                        className="text-foreground underline underline-offset-4"
-                    >
-                        Payment methods
-                    </Link>
-                    .
-                </p>
             </div>
+
+            <StickyFooter>
+                <Button
+                    type="button"
+                    size="lg"
+                    disabled={sharing || paymentMethods.length === 0}
+                    onClick={share}
+                >
+                    <Share2 />
+                    {sharing ? 'Creating link...' : 'Share this preview'}
+                </Button>
+                <span className="text-muted-foreground text-center text-xs">
+                    Open it on your own phone before sending a real request.
+                </span>
+            </StickyFooter>
         </>
     );
 }

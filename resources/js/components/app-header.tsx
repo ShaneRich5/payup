@@ -1,7 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import AppLogo from '@/components/app-logo';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -14,14 +13,19 @@ import { cn } from '@/lib/utils';
 import { primaryNavItems } from '@/lib/primary-nav';
 import { dashboard } from '@/routes';
 
-export function AppHeader() {
+export function AppHeader({ className }: { className?: string }) {
     const { auth } = usePage().props;
     const getInitials = useInitials();
     const { currentUrl } = useCurrentUrl();
 
     return (
-        <header className="border-border bg-background sticky top-0 z-10 border-b">
-            <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-6 px-4">
+        <header
+            className={cn(
+                'bg-background/90 sm:border-border z-10 backdrop-blur sm:sticky sm:top-0 sm:border-b',
+                className,
+            )}
+        >
+            <div className="mx-auto flex h-18 w-full max-w-2xl items-center gap-6 px-5 sm:h-16">
                 <Link
                     href={dashboard()}
                     prefetch
@@ -41,9 +45,10 @@ export function AppHeader() {
                                 key={item.title}
                                 href={item.href}
                                 prefetch
+                                aria-current={isActive ? 'page' : undefined}
                                 className={cn(
-                                    'text-muted-foreground hover:text-foreground hover:bg-accent rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                                    isActive && 'text-foreground bg-accent',
+                                    'text-muted-foreground hover:text-foreground hover:bg-accent rounded-full px-3.5 py-2 text-sm font-semibold transition-colors',
+                                    isActive && 'text-foreground bg-card',
                                 )}
                             >
                                 {item.title}
@@ -54,21 +59,21 @@ export function AppHeader() {
 
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button
-                            variant="ghost"
-                            className="ml-auto size-9 rounded-full p-1 sm:ml-0"
+                        <button
+                            type="button"
+                            className="border-input bg-card hover:bg-accent ml-auto flex size-11 items-center justify-center rounded-full border transition-colors sm:ml-0"
                         >
-                            <Avatar className="size-8 rounded-full">
+                            <Avatar className="size-full rounded-full">
                                 <AvatarImage
                                     src={auth.user?.avatar}
                                     alt={auth.user?.name}
                                 />
-                                <AvatarFallback className="bg-muted text-muted-foreground rounded-full text-xs">
+                                <AvatarFallback className="rounded-full bg-transparent text-[15px] font-bold">
                                     {getInitials(auth.user?.name ?? '')}
                                 </AvatarFallback>
                             </Avatar>
                             <span className="sr-only">Account menu</span>
-                        </Button>
+                        </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-56" align="end">
                         {auth.user && <UserMenuContent user={auth.user} />}

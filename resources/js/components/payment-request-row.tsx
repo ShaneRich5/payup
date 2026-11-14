@@ -1,7 +1,8 @@
 import { router } from '@inertiajs/react';
-import { Check, Copy, X } from 'lucide-react';
+import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
+import PersonAvatar from '@/components/person-avatar';
+import StatusPill from '@/components/status-pill';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -11,7 +12,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useClipboard } from '@/hooks/use-clipboard';
-import { formatMoney } from '@/lib/utils';
+import { cn, formatMoney } from '@/lib/utils';
 import { cancel, markPaid } from '@/routes/payment-requests';
 
 export type PaymentRequestData = {
@@ -25,11 +26,11 @@ export type PaymentRequestData = {
 
 export type ProviderOption = { value: string; label: string };
 
-const statusVariant: Record<string, 'secondary' | 'outline'> = {
-    sent: 'secondary',
-    viewed: 'secondary',
-    paid: 'secondary',
-    cancelled: 'outline',
+const statusLine: Record<string, string> = {
+    sent: 'Sent · not opened yet',
+    viewed: 'Opened their link',
+    paid: 'Marked paid',
+    cancelled: 'Request cancelled',
 };
 
 export default function PaymentRequestRow({
@@ -42,6 +43,7 @@ export default function PaymentRequestRow({
     providers: ProviderOption[];
 }) {
     const [copiedText, copy] = useClipboard();
+    const [isOpen, setIsOpen] = useState(false);
     const [method, setMethod] = useState('');
     const isCopied = copiedText === request.url;
     const isSettled =
@@ -60,66 +62,111 @@ export default function PaymentRequestRow({
     };
 
     return (
-        <li className="border-border space-y-3 rounded-md border p-3">
-            <div className="flex items-baseline justify-between gap-4">
-                <p className="min-w-0 truncate font-medium">
-                    {request.recipient_name}
-                </p>
-                <span className="shrink-0 tabular-nums">
-                    {formatMoney(request.amount_cents, currency)}
+        <li
+            className={cn(
+                'bg-card overflow-hidden rounded-xl border',
+                request.status === 'cancelled' && 'opacity-70',
+            )}
+        >
+            <button
+                type="button"
+                onClick={() => setIsOpen((open) => !open)}
+                aria-expanded={isOpen}
+                className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+            >
+                <PersonAvatar name={request.recipient_name} />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-[15px] font-bold">
+                        {request.recipient_name}
+                    </span>
+                    <span className="text-muted-foreground truncate text-[13px]">
+                        {statusLine[request.status] ?? request.status_label}
+                    </span>
                 </span>
-            </div>
+                <span className="flex flex-col items-end gap-1.5">
+                    <span className="font-mono text-[15px] font-semibold">
+                        {formatMoney(request.amount_cents, currency)}
+                    </span>
+                    <StatusPill
+                        status={request.status}
+                        label={request.status_label}
+                    />
+                </span>
+            </button>
 
-            <div className="flex items-center justify-between gap-2">
-                <Badge variant={statusVariant[request.status] ?? 'outline'}>
-                    {request.status_label}
-                </Badge>
-
-                <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="size-7"
-                    onClick={() => copy(request.url)}
-                >
-                    {isCopied ? (
-                        <Check className="size-3.5" />
-                    ) : (
-                        <Copy className="size-3.5" />
+            {isOpen && (
+                <div className="flex flex-col gap-3 px-4 pb-4">
+                    {!isSettled && (
+                        <Select value={method} onValueChange={setMethod}>
+                            <SelectTrigger
+                                className="w-full"
+                                aria-label="How they paid"
+                            >
+                                <SelectValue placeholder="Paid how? (optional)" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {providers.map((provider) => (
+                                    <SelectItem
+                                        key={provider.value}
+                                        value={provider.value}
+                                    >
+                                        {provider.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     )}
-                    <span className="sr-only">Copy link</span>
-                </Button>
-            </div>
 
-            {!isSettled && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <Select value={method} onValueChange={setMethod}>
-                        <SelectTrigger className="h-8 w-40 text-xs">
-                            <SelectValue placeholder="Paid how? (optional)" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {providers.map((provider) => (
-                                <SelectItem
-                                    key={provider.value}
-                                    value={provider.value}
-                                >
-                                    {provider.label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <Button size="sm" onClick={markAsPaid}>
-                        Mark as paid
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={cancelRequest}
+                    <div
+                        className={cn(
+                            'grid gap-2',
+                            isSettled ? 'grid-cols-2' : 'grid-cols-3',
+                        )}
                     >
-                        <X />
-                        Cancel
-                    </Button>
+                        <Button
+                            type="button"
+                            variant={isSettled ? 'outline' : 'default'}
+                            className="px-2 text-[13px]"
+                            onClick={() => copy(request.url)}
+                        >
+                            {isCopied ? <Check /> : <Copy />}
+                            {isCopied ? 'Copied' : 'Copy link'}
+                        </Button>
+                        <Button
+                            asChild
+                            variant="outline"
+                            className="px-2 text-[13px]"
+                        >
+                            <a
+                                href={request.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <ExternalLink />
+                                Their page
+                            </a>
+                        </Button>
+                        {!isSettled && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="px-2 text-[13px]"
+                                onClick={markAsPaid}
+                            >
+                                Mark paid
+                            </Button>
+                        )}
+                    </div>
+
+                    {!isSettled && (
+                        <button
+                            type="button"
+                            onClick={cancelRequest}
+                            className="text-muted-foreground hover:text-destructive self-center text-[13px] font-semibold transition-colors"
+                        >
+                            Cancel this request
+                        </button>
+                    )}
                 </div>
             )}
         </li>

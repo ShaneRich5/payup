@@ -3,6 +3,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
+import PersonAvatar from '@/components/person-avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -48,115 +49,114 @@ export default function RecipientRow({
 
     if (editing) {
         return (
-            <form
-                onSubmit={save}
-                className="grid gap-3 border-b p-4 last:border-b-0 sm:grid-cols-[1fr_1fr_1fr_auto]"
-            >
-                <div className="grid gap-1">
-                    <Label htmlFor={`name-${recipient.id}`} className="sr-only">
-                        Name
-                    </Label>
-                    <Input
-                        id={`name-${recipient.id}`}
-                        value={data.name}
-                        onChange={(event) =>
-                            setData('name', event.target.value)
-                        }
-                        placeholder="Name"
-                        required
-                    />
-                    <InputError message={errors.name} />
-                </div>
+            <li className="border-divider border-t first:border-t-0">
+                <form onSubmit={save} className="grid gap-2.5 p-4">
+                    <div className="grid gap-1">
+                        <Label
+                            htmlFor={`name-${recipient.id}`}
+                            className="sr-only"
+                        >
+                            Name
+                        </Label>
+                        <Input
+                            id={`name-${recipient.id}`}
+                            value={data.name}
+                            onChange={(event) =>
+                                setData('name', event.target.value)
+                            }
+                            placeholder="Name"
+                            required
+                        />
+                        <InputError message={errors.name} />
+                    </div>
 
-                <div className="grid gap-1">
-                    <Label
-                        htmlFor={`email-${recipient.id}`}
-                        className="sr-only"
-                    >
-                        Email
-                    </Label>
-                    <Input
-                        id={`email-${recipient.id}`}
-                        type="email"
-                        value={data.email}
-                        onChange={(event) =>
-                            setData('email', event.target.value)
-                        }
-                        placeholder="Email (optional)"
-                    />
-                    <InputError message={errors.email} />
-                </div>
+                    <div className="grid gap-1">
+                        <Label
+                            htmlFor={`email-${recipient.id}`}
+                            className="sr-only"
+                        >
+                            Email
+                        </Label>
+                        <Input
+                            id={`email-${recipient.id}`}
+                            type="email"
+                            value={data.email}
+                            onChange={(event) =>
+                                setData('email', event.target.value)
+                            }
+                            placeholder="Email (optional)"
+                        />
+                        <InputError message={errors.email} />
+                    </div>
 
-                <div className="grid gap-1">
-                    <Label
-                        htmlFor={`phone-${recipient.id}`}
-                        className="sr-only"
-                    >
-                        Phone
-                    </Label>
-                    <Input
-                        id={`phone-${recipient.id}`}
-                        type="tel"
-                        value={data.phone}
-                        onChange={(event) =>
-                            setData('phone', event.target.value)
-                        }
-                        placeholder="Phone (optional)"
-                    />
-                    <InputError message={errors.phone} />
-                </div>
+                    <div className="grid gap-1">
+                        <Label
+                            htmlFor={`phone-${recipient.id}`}
+                            className="sr-only"
+                        >
+                            Phone
+                        </Label>
+                        <Input
+                            id={`phone-${recipient.id}`}
+                            type="tel"
+                            value={data.phone}
+                            onChange={(event) =>
+                                setData('phone', event.target.value)
+                            }
+                            placeholder="Phone (optional)"
+                        />
+                        <InputError message={errors.phone} />
+                    </div>
 
-                <div className="flex items-start gap-2">
-                    <Button type="submit" size="sm" disabled={processing}>
-                        Save
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={cancel}
-                    >
-                        Cancel
-                    </Button>
-                </div>
-            </form>
+                    <div className="flex items-center gap-2">
+                        <Button type="submit" disabled={processing}>
+                            Save
+                        </Button>
+                        <Button type="button" variant="ghost" onClick={cancel}>
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive ml-auto"
+                            onClick={remove}
+                        >
+                            <Trash2 />
+                            Remove
+                        </Button>
+                    </div>
+                </form>
+            </li>
         );
     }
 
     return (
-        <div className="flex items-center justify-between gap-4 border-b p-4 last:border-b-0">
-            <div className="min-w-0">
-                <p className="font-medium">{recipient.name}</p>
-                <p className="text-muted-foreground truncate text-sm">
+        <li className="border-divider flex items-center gap-3 border-t py-3 pr-1.5 pl-4 first:border-t-0">
+            <PersonAvatar name={recipient.name} />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-[15px] font-bold">
+                    {recipient.name}
+                </span>
+                <span className="text-muted-foreground truncate text-[13px]">
                     {[recipient.email, recipient.phone]
                         .filter(Boolean)
-                        .join(' · ') || 'No contact info saved'}
-                    {' · '}
-                    {recipient.bill_count}{' '}
-                    {recipient.bill_count === 1 ? 'bill' : 'bills'}
-                </p>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1">
-                <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => setEditing(true)}
-                >
-                    <Pencil />
-                    <span className="sr-only">Edit</span>
-                </Button>
-                <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    onClick={remove}
-                >
-                    <Trash2 />
-                    <span className="sr-only">Remove</span>
-                </Button>
-            </div>
-        </div>
+                        .join(' · ') || 'Link only — no contact saved'}
+                </span>
+            </span>
+            <span className="text-muted-foreground shrink-0 text-[13px] font-semibold">
+                {recipient.bill_count}{' '}
+                {recipient.bill_count === 1 ? 'bill' : 'bills'}
+            </span>
+            <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="text-muted-foreground rounded-full"
+                onClick={() => setEditing(true)}
+            >
+                <Pencil />
+                <span className="sr-only">Edit {recipient.name}</span>
+            </Button>
+        </li>
     );
 }

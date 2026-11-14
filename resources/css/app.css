@@ -9,13 +9,17 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
+        'Manrope', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-mono:
+        'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
+        monospace;
 
-    --radius-lg: var(--radius);
-    --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -42,8 +46,25 @@
     --color-destructive-foreground: var(--destructive-foreground);
 
     --color-border: var(--border);
+    --color-divider: var(--divider);
     --color-input: var(--input);
     --color-ring: var(--ring);
+
+    --color-ink: var(--ink);
+    --color-ink-foreground: var(--ink-foreground);
+    --color-ink-muted: var(--ink-muted);
+    --color-ink-raised: var(--ink-raised);
+
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-success-strong: var(--success-strong);
+    --color-success-bright: var(--success-bright);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-warning-strong: var(--warning-strong);
+    --color-info: var(--info);
+    --color-info-soft: var(--info-soft);
+    --color-info-strong: var(--info-strong);
 
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
@@ -53,58 +74,95 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --destructive-foreground: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.87 0 0);
-    --chart-1: oklch(0.646 0.222 41.116);
-    --chart-2: oklch(0.6 0.118 184.704);
-    --chart-3: oklch(0.398 0.07 227.392);
-    --chart-4: oklch(0.828 0.189 84.429);
-    --chart-5: oklch(0.769 0.188 70.08);
-    --radius: 0.625rem;
+    --background: #f3f4f1;
+    --foreground: #111512;
+    --card: #ffffff;
+    --card-foreground: #111512;
+    --popover: #ffffff;
+    --popover-foreground: #111512;
+    --primary: #0b6e4f;
+    --primary-foreground: #ffffff;
+    --secondary: #eef0ec;
+    --secondary-foreground: #111512;
+    --muted: #eef0ec;
+    --muted-foreground: #5b635d;
+    --accent: #eceeea;
+    --accent-foreground: #111512;
+    --destructive: #c0362c;
+    --destructive-foreground: #c0362c;
+    --border: #e2e5e0;
+    --divider: #eceeea;
+    --input: #daddd7;
+    --ring: #0b6e4f;
+
+    /* The dark "hero" surfaces — balance cards, the payment preview. */
+    --ink: #111512;
+    --ink-foreground: #ffffff;
+    --ink-muted: #c9cfca;
+    --ink-raised: #2a302b;
+
+    --success: #0b6e4f;
+    --success-soft: #e3f1ea;
+    --success-strong: #08553d;
+    --success-bright: #3fb27f;
+    --warning: #b54708;
+    --warning-soft: #fef0e6;
+    --warning-strong: #8a3505;
+    --info: #1d4ed8;
+    --info-soft: #e8eefd;
+    --info-strong: #1d3a8a;
+
+    --chart-1: #0b6e4f;
+    --chart-2: #1d4ed8;
+    --chart-3: #b54708;
+    --chart-4: #7c3aed;
+    --chart-5: #9aa19b;
+    --radius: 0.875rem;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.145 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.145 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.396 0.141 25.723);
-    --destructive-foreground: oklch(0.637 0.237 25.331);
-    --border: oklch(0.269 0 0);
-    --input: oklch(0.269 0 0);
-    --ring: oklch(0.439 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
+    --background: #0d100e;
+    --foreground: #edefeb;
+    --card: #161a17;
+    --card-foreground: #edefeb;
+    --popover: #161a17;
+    --popover-foreground: #edefeb;
+    --primary: #17855f;
+    --primary-foreground: #ffffff;
+    --secondary: #222724;
+    --secondary-foreground: #edefeb;
+    --muted: #222724;
+    --muted-foreground: #9aa19b;
+    --accent: #222724;
+    --accent-foreground: #edefeb;
+    --destructive: #e5534b;
+    --destructive-foreground: #f08a84;
+    --border: #262b27;
+    --divider: #1f2420;
+    --input: #333934;
+    --ring: #3fb27f;
+
+    --ink: #1c211e;
+    --ink-foreground: #ffffff;
+    --ink-muted: #a9b0aa;
+    --ink-raised: #2c332e;
+
+    --success: #3fb27f;
+    --success-soft: #13291f;
+    --success-strong: #7fd3ab;
+    --success-bright: #3fb27f;
+    --warning: #f08a4b;
+    --warning-soft: #2e1d12;
+    --warning-strong: #f5b184;
+    --info: #7ea2f7;
+    --info-soft: #172040;
+    --info-strong: #a9c0fa;
+
+    --chart-1: #3fb27f;
+    --chart-2: #7ea2f7;
+    --chart-3: #f08a4b;
+    --chart-4: #b794f6;
+    --chart-5: #6b736d;
 }
 
 @layer base {
@@ -114,5 +172,10 @@
 
     body {
         @apply bg-background text-foreground;
+    }
+
+    /* Amounts line up in columns and read as money at a glance. */
+    .font-mono {
+        font-variant-numeric: tabular-nums;
     }
 }
