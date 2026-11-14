@@ -17,6 +17,12 @@ use Illuminate\Auth\Access\Response;
 class BillPolicy
 {
     /**
+     * The denial code for a locked bill, so an API client can tell "cancel
+     * the requests first" apart from any other refusal.
+     */
+    public const string LOCKED = 'bill_locked';
+
+    /**
      * See the bill, and send its payment requests. Sending is allowed on a
      * locked bill: it only fills in people who have no live request, using
      * the amounts the lock is holding steady.
@@ -39,7 +45,7 @@ class BillPolicy
         }
 
         return $bill->isLocked()
-            ? Response::deny(__('Requests have gone out for this bill. Cancel them to make changes.'))
+            ? Response::deny(__('Requests have gone out for this bill. Cancel them to make changes.'), self::LOCKED)
             : Response::allow();
     }
 }

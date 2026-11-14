@@ -43,8 +43,73 @@ await SecureStore.setItemAsync('payup.token', body.token);
 | GET, POST | `/preview-links` | token | `amount` (dollars, up to 2 decimals), `description?` → a public `url` |
 | DELETE | `/preview-links/{id}` | token | Revoke. The public page returns 404 from then on |
 | POST | `/receipt-scans` | token | Multipart `receipt` image (10 MB max) → suggested items, tax, tip. Throttled to 10/min per user, shared with the web scan |
+| GET, POST | `/bills` | token | The list is a summary (counts, totals, `locked`). POST takes the web form's body (below) → the full bill |
+| GET, PATCH | `/bills/{id}` | token | The full bill: items with their splits, modifiers, people with `allocated_cents` and `share_cents`, `unassigned_cents`, `can_send_requests`. PATCH replaces the items wholesale, so item ids change and splits clear |
+| POST | `/bills/{id}/recipients` | token | `name`, `email?`, `phone?`. Reuses an address-book entry with that name → the bill |
+| POST | `/bills/{id}/recipients/me` | token | "Add me": the owner takes a share. It counts in the split but never gets a request → the bill |
+| DELETE | `/bills/{id}/recipients/{recipientId}` | token | Takes them, and their splits, off the bill. They stay in the address book → the bill |
+| PUT | `/bills/{id}/items/{itemId}/split` | token | Replace who an item is assigned to and how it's divided (below) → the bill |
+| DELETE | `/bills/{id}/items/{itemId}/split` | token | Unassign the item, putting its cost back on the owner → the bill |
+| GET | `/bills/{id}/payment-requests` | token | Every request on the bill, cancelled ones included, each with its share `url` and `breakdown` |
+| POST | `/bills/{id}/payment-requests` | token | Send requests to everyone with items and no live request. `201` with the new ones, or `200` and `[]` when there's nobody left to ask. Allowed on a locked bill |
 
 Another user's resource returns `404`, never `403`, so the API doesn't reveal that it exists.
+
+Every endpoint that changes a bill returns the whole updated bill, so the app can redraw shares and the unassigned remainder from one reply.
+
+### Creating a bill
+
+Money goes in as dollar strings, the same as the web form, and comes back as integer cents:
+
+- `tax` and `tip` default to `0`.
+- Item modifiers are signed, so `"-3.00"` is a discount.
+- Bill modifiers state their direction in `operation`. A `percentage` is measured against its stage's base; see [`split-math.md`](split-math.md).
+
+```json
+POST /api/v1/bills
+{
+    "title": "Dinner at Nopa",
+    "occurred_on": "2026-11-01",
+    "tax": "2.00",
+    "tip": "3.00",
+    "items": [
+        {"description": "Carbonara", "quantity": 1, "unit_price": "12.00",
+         "modifiers": [{"description": "Extra guanciale", "amount": "1.50"}]},
+        {"description": "Tiramisu", "quantity": 2, "unit_price": "4.50"}
+    ],
+    "modifiers": [
+        {"name": "Service", "calculation_type": "percentage", "operation": "add",
+         "stage_applied_to": "post_total", "value": "10"}
+    ]
+}
+```
+
+This returns `201` with `subtotal_cents: 2250` and `total_cents: 2975`: a 225-cent service charge (10%), 200 tax and 300 tip.
+
+### Splitting an item
+
+`mode` picks how the item's `total_cents` is divided. The server resolves the split to cents once, using the largest-remainder method, so an item's splits always add up exactly. Each of these is a separate request body:
+
+```json
+PUT /api/v1/bills/{id}/items/{itemId}/split
+
+{"recipient_ids": ["<alex id>", "<sam id>"]}
+
+{"mode": "shares", "splits": [
+    {"recipient_id": "<alex id>", "shares": 2},
+    {"recipient_id": "<sam id>", "shares": 1}
+]}
+
+{"mode": "amounts", "splits": [
+    {"recipient_id": "<alex id>", "amount": "4.00"},
+    {"recipient_id": "<sam id>", "amount": "5.00"}
+]}
+```
+
+- `even` is the default. An empty `recipient_ids` unassigns the item.
+- `amounts` may add up to less than the item, and the rest stays with the owner (`unassigned_cents`). More than the item is a 422 on `splits`.
+- Only people already on the bill can be assigned.
+- Tax, tip and fees are never split by hand. They're spread across each person's items in proportion when requests are sent, which is what `share_cents` previews.
 
 ## Shapes
 
@@ -58,11 +123,20 @@ Another user's resource returns `404`, never `403`, so the API doesn't reveal th
 | Status | When | Body |
 | --- | --- | --- |
 | 401 | Missing or invalid token | `{"message": "Unauthenticated."}` |
+| 403 | The bill is locked: it has live payment requests, so nothing that decides what anyone owes can change until they're cancelled | `{"message": "...", "code": "bill_locked"}` |
 | 404 | Not found, or not yours | `{"message": "..."}` |
 | 422 | Validation failed | `{"message": "...", "errors": {"field": ["..."]}}` |
 | 422 | Two-factor code needed or wrong | same shape plus `"two_factor": true`, with the error on `code` |
 | 429 | Throttled | `{"message": "Too Many Attempts."}` plus a `Retry-After` header |
 
-## Phase 2
+## Still to come
 
-Bills, items, splits and payment requests are still to come. They wait on the bill-lock branch (`feat/bill-lock-and-flexible-splits`), which changes who may edit a bill, how splits are entered, and how requests are sent and reissued. They'll call the same actions as the web: `CreateBill`, `UpdateBill`, the split actions, `SendPaymentRequests`, and `BillPolicy` for authorization.
+These parts of a request's lifecycle are still to come ([#73](https://github.com/ShaneRich5/payup/issues/73)):
+
+- marking a request paid, cancelling it, and reissuing it;
+- the payer's "I've paid" ([#67](https://github.com/ShaneRich5/payup/issues/67));
+- partial payments ([#71](https://github.com/ShaneRich5/payup/issues/71));
+- reminders ([#70](https://github.com/ShaneRich5/payup/issues/70));
+- a list of requests across bills ([#72](https://github.com/ShaneRich5/payup/issues/72)).
+
+Bills can't be deleted on the web yet either, so there's no `DELETE /bills/{id}`.
