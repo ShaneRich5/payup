@@ -28,6 +28,12 @@ Accuracy is explicitly _not_ expected to be high. Manual correction is a normal 
 **No per-item OCR confidence scoring in the MVP.**
 All extracted items are presented identically and are equally editable. Possible later enhancement.
 
+**The scanned photo is kept, privately, and a rescan suggests rather than overwrites.**
+The photo is what the owner corrects against, so it is stored on a private disk and shown next to the bill form, rather than thrown away after OCR. A bill can't exist before its scan, so the photo first waits as a `ReceiptUpload` and is attached when the bill is saved. Unclaimed uploads are pruned after a day. The first scan of a new bill fills the empty form. Every later scan, and any rescan of a saved bill, is shown as a suggestion with three choices: replace my items, add as new lines, or keep mine. Overwriting hand edits without asking would punish the correcting that this flow expects.
+
+**OCR goes through the Laravel AI SDK, with an explicit fake driver kept alongside it.**
+The hand-written HTTP call to Anthropic and its JSON parsing were replaced by a `ReceiptReader` agent with a structured-output schema ([#29](https://github.com/ShaneRich5/payup/issues/29)). `OCR_DRIVER=fake` stays the default rather than relying on the SDK's test-only `Agent::fake()`: that guards development against accidental spend, and the SDK fake is still what tests of the real provider use.
+
 **Every table uses a ULID primary key, including `users`.**
 Bill, bill item, and recipient ids appear in URLs and shared split links, so a sequential integer would let anyone enumerate other people's bills and read the total count off the newest id — that part is a real security argument. `users.id` never appears in a URL, so switching it was a consistency choice, not a security one: every foreign key in the schema (`sessions.user_id`, `passkeys.user_id`, `bills.owner_id`, `recipients.owner_id`) now has a matching type on both sides, and there's one id format to reason about instead of two. `User` uses Laravel's `HasUlids` trait like every other model in the domain; Fortify, passkeys, and sessions needed no changes beyond the column type, since none of them assume an integer id.
 
@@ -158,8 +164,8 @@ Three choices worth recording:
 **How should a bill-level modifier, tax or tip be assigned to specific people?**
 Yes, eventually — kept in the backlog as [#28](https://github.com/ShaneRich5/payup/issues/28), bumped if another ticket needs it. The delivery fee belongs to whoever ordered delivery; the promo code was the organizer's. Until then the default stays: everything bill-level is spread proportionally to each person's items. The open part is the design — the goal is very flexible splitting of items, fees, discounts and general adjustments, and no shape has been settled yet. Adding it means a column or a join table on `bill_modifiers`, and a decision about what happens to the proportional share of everything else.
 
-**Which OCR provider?**
-Needs evaluating on accuracy against real receipts, cost per scan, and integration effort. Sits behind an adapter interface so the choice is reversible. — [issue #6](https://github.com/ShaneRich5/payup/issues/6)
+**Which OCR model, and is it accurate enough?**
+Claude through the Laravel AI SDK is wired up. Its accuracy, cost per scan and latency on real receipts still need a manual pass (`ANTHROPIC_OCR_MODEL` makes the model a config change). Sits behind an adapter interface so the choice is reversible. — [issue #6](https://github.com/ShaneRich5/payup/issues/6)
 
 **Keep the `devcorestudios.com` subdomain?**
 Or move the relaunch to a fresh deployment target.

@@ -11,6 +11,13 @@ class FakeReceiptOcrProvider implements ReceiptOcrProvider
 {
     private ReceiptScanResult $result;
 
+    /**
+     * Every receipt path this fake was asked to read, in order.
+     *
+     * @var array<int, string>
+     */
+    public array $scannedPaths = [];
+
     public function __construct()
     {
         $this->result = new ReceiptScanResult(
@@ -28,8 +35,10 @@ class FakeReceiptOcrProvider implements ReceiptOcrProvider
         $this->result = $result;
     }
 
-    public function scan(string $imagePath): ReceiptScanResult
+    public function scan(string $receiptPath): ReceiptScanResult
     {
+        $this->scannedPaths[] = $receiptPath;
+
         return $this->result;
     }
 }

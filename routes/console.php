@@ -1,8 +1,13 @@
 <?php
 
+use App\Models\ReceiptUpload;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Receipt photos scanned but never saved with a bill, file included.
+Schedule::command('model:prune', ['--model' => [ReceiptUpload::class]])->daily();

@@ -17,6 +17,7 @@ import type {
 } from '@/components/payment-request-row';
 import PaymentRequestRow from '@/components/payment-request-row';
 import PersonAvatar from '@/components/person-avatar';
+import ReceiptPhoto from '@/components/receipt-photo';
 import { statusDotClass } from '@/components/status-pill';
 import StickyFooter from '@/components/sticky-footer';
 import { Button } from '@/components/ui/button';
@@ -78,6 +79,7 @@ type BillDetail = {
     tip_cents: number;
     total_cents: number;
     is_locked: boolean;
+    receipt_url: string | null;
     can_send_requests: boolean;
     unassigned_cents: number;
     items: BillItem[];
@@ -222,16 +224,21 @@ export default function ShowBill({
             />
 
             <div className="flex flex-col gap-4">
-                <section className="flex flex-col gap-1 px-0.5">
-                    <span className="text-muted-foreground text-[13px] font-semibold">
-                        {formatDate(bill.occurred_on)}
-                    </span>
-                    <h1 className="text-[26px] leading-tight font-extrabold tracking-tight">
-                        {bill.title}
-                    </h1>
-                    <span className="font-mono text-[34px] leading-tight font-semibold tracking-tight">
-                        {formatMoney(bill.total_cents, bill.currency)}
-                    </span>
+                <section className="flex items-start justify-between gap-3 px-0.5">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <span className="text-muted-foreground text-[13px] font-semibold">
+                            {formatDate(bill.occurred_on)}
+                        </span>
+                        <h1 className="text-[26px] leading-tight font-extrabold tracking-tight">
+                            {bill.title}
+                        </h1>
+                        <span className="font-mono text-[34px] leading-tight font-semibold tracking-tight">
+                            {formatMoney(bill.total_cents, bill.currency)}
+                        </span>
+                    </div>
+                    {bill.receipt_url && (
+                        <ReceiptPhoto src={bill.receipt_url} />
+                    )}
                 </section>
 
                 {bill.is_locked && (

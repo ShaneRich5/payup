@@ -5,8 +5,10 @@ namespace App\Actions;
 use App\Concerns\MapsBillInput;
 use App\Models\Bill;
 use App\Models\BillItem;
+use App\Models\ReceiptUpload;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class CreateBill
 {
@@ -14,15 +16,21 @@ class CreateBill
 
     /**
      * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>, modifiers: array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>}  $data
+     * @param  ReceiptUpload|null  $receipt  A scanned photo to keep with the bill; it must belong to the owner.
      */
-    public function handle(User $owner, array $data): Bill
+    public function handle(User $owner, array $data, ?ReceiptUpload $receipt = null): Bill
     {
-        return DB::transaction(function () use ($owner, $data): Bill {
+        if ($receipt !== null && $receipt->user_id !== $owner->id) {
+            throw new InvalidArgumentException('A receipt photo can only be attached to its uploader\'s bill.');
+        }
+
+        return DB::transaction(function () use ($owner, $data, $receipt): Bill {
             $bill = $owner->bills()->create([
                 'title' => $data['title'],
                 'occurred_on' => $data['occurred_on'],
                 'tax_cents' => $this->toCents($data['tax']),
                 'tip_cents' => $this->toCents($data['tip']),
+                'receipt_path' => $receipt?->path,
             ]);
 
             $items = $bill->items()->createMany($this->billItemAttributes($data['items']));
@@ -37,6 +45,9 @@ class CreateBill
 
             $bill->recalculateTotals();
             $bill->save();
+
+            // The photo now belongs to the bill; the pending row is done.
+            $receipt?->delete();
 
             return $bill;
         });

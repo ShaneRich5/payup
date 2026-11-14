@@ -167,6 +167,12 @@ The central aggregate for a split. Holds the receipt photo (if scanned), a title
 
 `receipt_path` is a nullable path to the scanned photo, not a separate table. A bill has one receipt image; there is no versioning or receipt history in the MVP. This name is scoped to the photo. It is a different thing from a payment receipt, which this schema does not have as a separate entity — see PaymentRequest below.
 
+The photo lives on a private disk (`config('filesystems.receipts_disk')`, `RECEIPTS_DISK`), under `receipts/{user id}/`. It is never linked publicly: the owner's browser loads it through `GET /bills/{bill}/receipt`, which checks `BillPolicy::view`. A bill can also be rescanned from its stored photo (`POST /bills/{bill}/receipt/rescan`, `BillPolicy::update`, so not while it is locked). A rescan returns suggestions and changes nothing until the owner saves the form. Deleting an account deletes its `receipts/{user id}/` folder. There is no bill deletion yet; when it arrives, it must delete the photo too.
+
+### ReceiptUpload
+
+A scanned photo waiting for its bill. Scanning happens before the bill exists, so `POST /receipt-scans` stores the photo, creates a `ReceiptUpload` (`user_id`, `path`) and returns its id with the suggestions. Saving the bill with that `receipt_upload_id` moves the path onto `bills.receipt_path` and deletes the row (`CreateBill`). Only the uploader can attach or rescan it (`ReceiptUploadPolicy`, 404 for anyone else). Uploads never attached are pruned after a day, file included, by the scheduled `model:prune`.
+
 ### BillItem
 
 One item on a bill — description, quantity, unit price, and a stored `total_cents` (`quantity * unit_price_cents`). Created by OCR or entered manually.

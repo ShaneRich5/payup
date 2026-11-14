@@ -5,7 +5,6 @@ namespace App\Actions;
 use App\Ocr\ReceiptLineItem;
 use App\Ocr\ReceiptOcrProvider;
 use App\Ocr\ReceiptScanResult;
-use Illuminate\Http\UploadedFile;
 
 class ScanReceipt
 {
@@ -14,16 +13,24 @@ class ScanReceipt
     }
 
     /**
-     * Read candidate line items, tax, and tip off a photographed receipt,
-     * shaped to drop straight into the bill form. Never authoritative — see
-     * docs/decisions.md's OCR entries.
+     * The provider's raw reading of a stored receipt photo, in integer cents.
+     * Never authoritative: see docs/decisions.md's OCR entries.
+     *
+     * @param  string  $receiptPath  A path on the receipts disk.
+     */
+    public function scan(string $receiptPath): ReceiptScanResult
+    {
+        return $this->provider->scan($receiptPath);
+    }
+
+    /**
+     * A reading shaped to drop straight into the web bill form, which works
+     * in decimal strings rather than cents.
      *
      * @return array{items: array<int, array{description: string, quantity: string, unit_price: string, modifiers: array<empty>}>, tax: string, tip: string}
      */
-    public function handle(UploadedFile $receipt): array
+    public function formValues(ReceiptScanResult $result): array
     {
-        $result = $this->scan($receipt);
-
         return [
             'items' => array_map(
                 fn (ReceiptLineItem $item): array => [
@@ -37,15 +44,6 @@ class ScanReceipt
             'tax' => $result->taxCents !== null ? $this->toDecimal($result->taxCents) : '',
             'tip' => $result->tipCents !== null ? $this->toDecimal($result->tipCents) : '',
         ];
-    }
-
-    /**
-     * The provider's raw reading, in integer cents — for clients that build
-     * their own bill form (the API) rather than the web form's decimal strings.
-     */
-    public function scan(UploadedFile $receipt): ReceiptScanResult
-    {
-        return $this->provider->scan($receipt->getRealPath());
     }
 
     private function toDecimal(int $cents): string

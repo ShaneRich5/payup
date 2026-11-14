@@ -38,6 +38,17 @@ class User extends Authenticatable implements PasskeyUser
     use HasApiTokens, HasFactory, HasUlids, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
     /**
+     * A deleted account takes its receipt photos with it. The rows cascade in
+     * the database, but files on disk have to be removed here.
+     */
+    protected static function booted(): void
+    {
+        static::deleted(function (User $user): void {
+            ReceiptUpload::disk()->deleteDirectory(ReceiptUpload::directoryFor($user));
+        });
+    }
+
+    /**
      * @return HasMany<Bill, $this>
      */
     public function bills(): HasMany
@@ -100,6 +111,16 @@ class User extends Authenticatable implements PasskeyUser
     public function previewLinks(): HasMany
     {
         return $this->hasMany(PreviewLink::class)->latest();
+    }
+
+    /**
+     * Receipt photos scanned but not yet attached to a bill.
+     *
+     * @return HasMany<ReceiptUpload, $this>
+     */
+    public function receiptUploads(): HasMany
+    {
+        return $this->hasMany(ReceiptUpload::class);
     }
 
     /**

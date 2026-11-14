@@ -42,7 +42,8 @@ await SecureStore.setItemAsync('payup.token', body.token);
 | GET, PATCH, DELETE | `/payment-methods/{id}` | token | PATCH replaces `provider`/`handle`/`label`. `is_default: true` promotes it |
 | GET, POST | `/preview-links` | token | `amount` (dollars, up to 2 decimals), `description?` → a public `url` |
 | DELETE | `/preview-links/{id}` | token | Revoke. The public page returns 404 from then on |
-| POST | `/receipt-scans` | token | Multipart `receipt` image (10 MB max) → suggested items, tax, tip. Throttled to 10/min per user, shared with the web scan |
+| POST | `/receipt-scans` | token | Multipart `receipt` image (10 MB max) → suggested items, tax, tip, plus `receipt_upload_id`. The photo is kept for a day; pass `receipt_upload_id` when creating the bill (phase 2) to keep it with the bill. Throttled to 10/min per user, shared with the web scan |
+| POST | `/receipt-scans/{receipt_upload_id}/rescan` | token | Read an uploaded photo again without re-sending it. Same response and throttle |
 
 Another user's resource returns `404`, never `403`, so the API doesn't reveal that it exists.
 

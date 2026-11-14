@@ -9,5 +9,10 @@ namespace App\Ocr;
  */
 interface ReceiptOcrProvider
 {
-    public function scan(string $imagePath): ReceiptScanResult;
+    /**
+     * Read a receipt photo already stored on the receipts disk.
+     *
+     * @param  string  $receiptPath  A path on `config('filesystems.receipts_disk')`.
+     */
+    public function scan(string $receiptPath): ReceiptScanResult;
 }

@@ -2,25 +2,33 @@
 
 namespace App\Http\Resources;
 
+use App\Models\ReceiptUpload;
 use App\Ocr\ReceiptLineItem;
 use App\Ocr\ReceiptScanResult;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Candidate line items, tax, and tip read off a receipt. Suggestions only —
- * never persisted, and always meant to be corrected before a bill is saved.
+ * Candidate line items, tax, and tip read off a receipt. Suggestions only,
+ * always meant to be corrected before a bill is saved. The photo itself is
+ * kept as a pending upload, referenced by `receipt_upload_id`.
  *
  * @property ReceiptScanResult $resource
  */
 class ReceiptScanResource extends JsonResource
 {
+    public function __construct(ReceiptScanResult $resource, private readonly ReceiptUpload $upload)
+    {
+        parent::__construct($resource);
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
         return [
+            'receipt_upload_id' => $this->upload->id,
             'items' => array_map(
                 fn (ReceiptLineItem $item): array => [
                     'description' => $item->description,

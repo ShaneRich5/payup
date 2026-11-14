@@ -46,5 +46,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
             ->middleware('throttle:receipt-scans')
             ->name('receipt-scans.store');
+
+        Route::post('receipt-scans/{receiptUpload}/rescan', [ReceiptScanController::class, 'rescan'])
+            ->whereUlid('receiptUpload')
+            ->middleware('throttle:receipt-scans')
+            ->name('receipt-scans.rescan');
     });
 });
