@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useId, useState } from 'react';
 import InputError from '@/components/input-error';
@@ -49,12 +49,15 @@ export default function PaymentRequestRow({
     currency,
     providers,
     context,
+    billHref,
 }: {
     request: PaymentRequestData;
     currency: string;
     providers: ProviderOption[];
     /** A second line under the name, e.g. the bill on the cross-bill list. */
     context?: string;
+    /** Where "Open bill" goes, when the row is shown away from its bill. */
+    billHref?: string;
 }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const amountId = useId();
@@ -256,6 +259,12 @@ export default function PaymentRequestRow({
                             </Button>
                         )}
                     </div>
+
+                    {billHref && (
+                        <Button asChild variant="ghost" className="text-[13px]">
+                            <Link href={billHref}>Open bill</Link>
+                        </Button>
+                    )}
 
                     <PaymentRequestActivity
                         events={request.events}

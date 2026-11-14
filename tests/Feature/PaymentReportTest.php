@@ -50,16 +50,16 @@ test('a report never makes a request paid on its own', function () {
         ->and($paymentRequest->events()->count())->toBe(1);
 });
 
-test('a report is ignored on a paid or cancelled request', function (string $state, PaymentRequestStatus $expected) {
-    $paymentRequest = reportableRequest(PaymentRequest::factory()->{$state}()->raw());
+test('a report is ignored on a paid or cancelled request', function (PaymentRequestStatus $status) {
+    $paymentRequest = reportableRequest(['status' => $status]);
 
     $this->post(route('payment-requests.report-paid', $paymentRequest->token))->assertRedirect();
 
-    expect($paymentRequest->fresh()->status)->toBe($expected)
+    expect($paymentRequest->fresh()->status)->toBe($status)
         ->and($paymentRequest->events()->count())->toBe(0);
 })->with([
-    'paid' => ['paid', PaymentRequestStatus::Paid],
-    'cancelled' => ['cancelled', PaymentRequestStatus::Cancelled],
+    'paid' => PaymentRequestStatus::Paid,
+    'cancelled' => PaymentRequestStatus::Cancelled,
 ]);
 
 test('the payer can only name a method the owner accepts', function () {
@@ -72,7 +72,7 @@ test('the payer can only name a method the owner accepts', function () {
 });
 
 test('reporting is rate limited', function () {
-    $paymentRequest = reportableRequest(PaymentRequest::factory()->paid()->raw());
+    $paymentRequest = reportableRequest(['status' => PaymentRequestStatus::Paid, 'paid_at' => now()]);
     $url = route('payment-requests.report-paid', $paymentRequest->token);
 
     foreach (range(1, 5) as $attempt) {

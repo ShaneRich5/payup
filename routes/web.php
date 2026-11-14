@@ -98,6 +98,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereUlid('previewLink')
         ->name('preview-links.destroy');
 
+    Route::get('payment-requests', [PaymentRequestController::class, 'index'])->name('payment-requests.index');
+
     Route::post('payment-requests/{paymentRequest}/mark-paid', [PaymentRequestController::class, 'markPaid'])
         ->whereUlid('paymentRequest')
         ->name('payment-requests.mark-paid');

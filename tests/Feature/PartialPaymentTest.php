@@ -72,7 +72,7 @@ test('overpaying is rejected', function () {
 });
 
 test('nothing more can be recorded on a paid request', function () {
-    $paymentRequest = requestFor3354(PaymentRequest::factory()->paid()->raw());
+    $paymentRequest = requestFor3354(['status' => PaymentRequestStatus::Paid, 'paid_at' => now()]);
 
     $this->actingAs($paymentRequest->owner)
         ->post(route('payment-requests.mark-paid', $paymentRequest), ['amount' => '1.00'])
