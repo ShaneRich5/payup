@@ -2,9 +2,11 @@ import { Form, Head, Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
     ChevronRight,
+    Lock,
     Pencil,
     Plus,
     Send,
+    UserRound,
     X,
 } from 'lucide-react';
 import InputError from '@/components/input-error';
@@ -27,6 +29,7 @@ import { store as sendPaymentRequests } from '@/routes/bills/payment-requests';
 import {
     destroy as removeRecipient,
     store as addRecipient,
+    storeSelf as addMe,
 } from '@/routes/bills/recipients';
 import { index as billSplits } from '@/routes/bills/splits';
 
@@ -58,8 +61,10 @@ type BillModifier = {
 type BillRecipient = {
     id: string;
     name: string;
+    is_self: boolean;
     is_reachable: boolean;
     allocated_cents: number;
+    share_cents: number;
 };
 
 type BillDetail = {
@@ -72,6 +77,8 @@ type BillDetail = {
     tax_cents: number;
     tip_cents: number;
     total_cents: number;
+    is_locked: boolean;
+    can_send_requests: boolean;
     unassigned_cents: number;
     items: BillItem[];
     modifiers: BillModifier[];
@@ -159,8 +166,9 @@ export default function ShowBill({
         (modifier) => modifier.stage_applied_to === 'post_total',
     );
 
-    const hasUnrequestedRecipients =
-        bill.recipients.length > bill.payment_requests.length;
+    const ownerIsOnBill = bill.recipients.some(
+        (recipient) => recipient.is_self,
+    );
 
     const activeRequests = bill.payment_requests.filter(
         (request) => request.status !== 'cancelled',
@@ -201,13 +209,15 @@ export default function ShowBill({
                 backHref={dashboard()}
                 backLabel="Back to bills"
                 action={
-                    <Button
-                        asChild
-                        variant="outline"
-                        className="rounded-full px-4"
-                    >
-                        <Link href={edit(bill.id)}>Edit bill</Link>
-                    </Button>
+                    bill.is_locked ? undefined : (
+                        <Button
+                            asChild
+                            variant="outline"
+                            className="rounded-full px-4"
+                        >
+                            <Link href={edit(bill.id)}>Edit bill</Link>
+                        </Button>
+                    )
                 }
             />
 
@@ -223,6 +233,24 @@ export default function ShowBill({
                         {formatMoney(bill.total_cents, bill.currency)}
                     </span>
                 </section>
+
+                {bill.is_locked && (
+                    <div
+                        role="status"
+                        className="bg-muted flex items-start gap-2.5 rounded-lg px-3.5 py-3"
+                    >
+                        <Lock className="text-muted-foreground mt-0.5 size-5 shrink-0" />
+                        <span className="flex flex-col gap-0.5">
+                            <span className="text-sm font-bold">
+                                Locked while requests are out
+                            </span>
+                            <span className="text-muted-foreground text-[13px]">
+                                People are paying against these amounts. Cancel
+                                the requests to make changes.
+                            </span>
+                        </span>
+                    </div>
+                )}
 
                 {activeRequests.length > 0 && (
                     <a
@@ -322,13 +350,15 @@ export default function ShowBill({
                         ))}
                     </ul>
 
-                    <Link
-                        href={edit(bill.id)}
-                        className="border-divider text-primary hover:bg-accent/60 flex h-12 items-center justify-center gap-1.5 rounded-b-xl border-t text-sm font-bold transition-colors"
-                    >
-                        <Pencil className="size-4" />
-                        Edit items
-                    </Link>
+                    {!bill.is_locked && (
+                        <Link
+                            href={edit(bill.id)}
+                            className="border-divider text-primary hover:bg-accent/60 flex h-12 items-center justify-center gap-1.5 rounded-b-xl border-t text-sm font-bold transition-colors"
+                        >
+                            <Pencil className="size-4" />
+                            Edit items
+                        </Link>
+                    )}
                 </section>
 
                 <section className="bg-card flex flex-col rounded-xl border px-4 pt-1.5 pb-3.5">
@@ -373,12 +403,14 @@ export default function ShowBill({
                             />
                         ))}
                     </dl>
-                    <Link
-                        href={edit(bill.id)}
-                        className="text-primary flex h-10 items-center self-start text-sm font-bold"
-                    >
-                        + Add fee or discount
-                    </Link>
+                    {!bill.is_locked && (
+                        <Link
+                            href={edit(bill.id)}
+                            className="text-primary flex h-10 items-center self-start text-sm font-bold"
+                        >
+                            + Add fee or discount
+                        </Link>
+                    )}
                     <div className="flex justify-between border-t border-dashed pt-3 text-base font-extrabold">
                         <span>Total</span>
                         <span className="font-mono">
@@ -440,96 +472,124 @@ export default function ShowBill({
                                         <PersonAvatar name={recipient.name} />
                                         <span className="flex min-w-0 flex-1 flex-col">
                                             <span className="truncate text-[15px] font-bold">
-                                                {recipient.name}
+                                                {recipient.is_self
+                                                    ? 'You'
+                                                    : recipient.name}
                                             </span>
                                             <span className="text-muted-foreground text-[13px]">
-                                                {[
-                                                    recipient.allocated_cents >
-                                                    0
-                                                        ? 'Has items'
-                                                        : 'Nothing assigned yet',
-                                                    !recipient.is_reachable &&
-                                                        'link only',
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
+                                                {recipient.is_self
+                                                    ? recipient.allocated_cents >
+                                                      0
+                                                        ? 'Your share, incl. tax & tip · not requested'
+                                                        : 'Nothing assigned to you yet'
+                                                    : [
+                                                          recipient.allocated_cents >
+                                                          0
+                                                              ? 'Has items'
+                                                              : 'Nothing assigned yet',
+                                                          !recipient.is_reachable &&
+                                                              'link only',
+                                                      ]
+                                                          .filter(Boolean)
+                                                          .join(' · ')}
                                             </span>
                                         </span>
                                         <span className="font-mono text-[15px] font-semibold">
                                             {formatMoney(
-                                                recipient.allocated_cents,
+                                                recipient.is_self
+                                                    ? recipient.share_cents
+                                                    : recipient.allocated_cents,
                                                 bill.currency,
                                             )}
                                         </span>
-                                        <Link
-                                            href={removeRecipient([
-                                                bill.id,
-                                                recipient.id,
-                                            ])}
-                                            as="button"
-                                            preserveScroll
-                                            className="text-muted-foreground hover:bg-accent flex size-11 items-center justify-center rounded-full transition-colors"
-                                        >
-                                            <X className="size-4" />
-                                            <span className="sr-only">
-                                                Remove {recipient.name} from
-                                                this bill
-                                            </span>
-                                        </Link>
+                                        {!bill.is_locked && (
+                                            <Link
+                                                href={removeRecipient([
+                                                    bill.id,
+                                                    recipient.id,
+                                                ])}
+                                                as="button"
+                                                preserveScroll
+                                                className="text-muted-foreground hover:bg-accent flex size-11 items-center justify-center rounded-full transition-colors"
+                                            >
+                                                <X className="size-4" />
+                                                <span className="sr-only">
+                                                    {recipient.is_self
+                                                        ? 'Take yourself off this bill'
+                                                        : `Remove ${recipient.name} from this bill`}
+                                                </span>
+                                            </Link>
+                                        )}
                                     </li>
                                 ))}
                             </ul>
                         )}
 
-                        <Form
-                            {...addRecipient.form(bill.id)}
-                            options={{ preserveScroll: true }}
-                            resetOnSuccess
-                            className="border-divider bg-background/50 grid gap-2 border-t p-3 sm:grid-cols-[1fr_1fr_auto]"
-                        >
-                            {({ processing, errors }) => (
-                                <>
-                                    <div className="grid gap-1">
-                                        <Label
-                                            htmlFor="name"
-                                            className="sr-only"
+                        {!bill.is_locked && !ownerIsOnBill && (
+                            <Link
+                                href={addMe(bill.id)}
+                                as="button"
+                                preserveScroll
+                                className="border-divider text-primary hover:bg-accent/60 flex h-12 w-full items-center justify-center gap-1.5 border-t text-sm font-bold transition-colors"
+                            >
+                                <UserRound className="size-4" />
+                                Add me — I'm splitting this too
+                            </Link>
+                        )}
+
+                        {!bill.is_locked && (
+                            <Form
+                                {...addRecipient.form(bill.id)}
+                                options={{ preserveScroll: true }}
+                                resetOnSuccess
+                                className="border-divider bg-background/50 grid gap-2 border-t p-3 sm:grid-cols-[1fr_1fr_auto]"
+                            >
+                                {({ processing, errors }) => (
+                                    <>
+                                        <div className="grid gap-1">
+                                            <Label
+                                                htmlFor="name"
+                                                className="sr-only"
+                                            >
+                                                Name
+                                            </Label>
+                                            <Input
+                                                id="name"
+                                                name="name"
+                                                placeholder="Add someone"
+                                                required
+                                            />
+                                            <InputError message={errors.name} />
+                                        </div>
+                                        <div className="grid gap-1">
+                                            <Label
+                                                htmlFor="phone"
+                                                className="sr-only"
+                                            >
+                                                Phone
+                                            </Label>
+                                            <Input
+                                                id="phone"
+                                                name="phone"
+                                                type="tel"
+                                                placeholder="Phone (optional)"
+                                            />
+                                            <InputError
+                                                message={errors.phone}
+                                            />
+                                        </div>
+                                        <Button
+                                            type="submit"
+                                            variant="outline"
+                                            disabled={processing}
                                         >
-                                            Name
-                                        </Label>
-                                        <Input
-                                            id="name"
-                                            name="name"
-                                            placeholder="Add someone"
-                                            required
-                                        />
-                                        <InputError message={errors.name} />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label
-                                            htmlFor="phone"
-                                            className="sr-only"
-                                        >
-                                            Phone
-                                        </Label>
-                                        <Input
-                                            id="phone"
-                                            name="phone"
-                                            type="tel"
-                                            placeholder="Phone (optional)"
-                                        />
-                                        <InputError message={errors.phone} />
-                                    </div>
-                                    <Button
-                                        type="submit"
-                                        variant="outline"
-                                        disabled={processing}
-                                    >
-                                        <Plus />
-                                        Add person
-                                    </Button>
-                                </>
-                            )}
-                        </Form>
+                                            <Plus />
+                                            Add person
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        )}
                     </div>
                 </section>
 
@@ -609,10 +669,10 @@ export default function ShowBill({
                         Assign items
                     </Button>
                 )}
-                {hasUnrequestedRecipients ? (
+                {bill.can_send_requests ? (
                     <Button size="lg" onClick={sendRequests}>
                         <Send />
-                        {bill.payment_requests.length === 0
+                        {activeRequests.length === 0
                             ? 'Send requests'
                             : 'Send the rest'}
                     </Button>

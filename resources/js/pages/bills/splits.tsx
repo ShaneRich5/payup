@@ -1,8 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Check, Lock, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import PageHeader from '@/components/page-header';
 import PersonAvatar from '@/components/person-avatar';
+import SplitEditorDialog, {
+    splitModeOf,
+} from '@/components/split-editor-dialog';
 import StickyFooter from '@/components/sticky-footer';
 import { Button } from '@/components/ui/button';
 import { cn, formatMoney } from '@/lib/utils';
@@ -12,6 +15,7 @@ import { update as updateSplits } from '@/routes/bills/items/splits';
 type SplitData = {
     recipient_id: string;
     amount_cents: number;
+    shares: number | null;
 };
 
 type SplitItem = {
@@ -25,6 +29,7 @@ type SplitItem = {
 type SplitRecipient = {
     id: string;
     name: string;
+    is_self: boolean;
 };
 
 type SplitBill = {
@@ -33,6 +38,7 @@ type SplitBill = {
     currency: string;
     subtotal_cents: number;
     total_cents: number;
+    is_locked: boolean;
     items: SplitItem[];
     recipients: SplitRecipient[];
 };
@@ -41,14 +47,31 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
     const [activeId, setActiveId] = useState<string | null>(
         bill.recipients[0]?.id ?? null,
     );
+    const [editingItemId, setEditingItemId] = useState<string | null>(null);
+    const editingItem = bill.items.find((item) => item.id === editingItemId);
 
-    // An assigned item is always covered in full — the split is a division of
-    // its whole total — so the remainder is exactly the unassigned items.
-    const unassignedCents = bill.items
-        .filter((item) => item.splits.length === 0)
-        .reduce((total, item) => total + item.total_cents, 0);
+    // Whatever an item's splits don't cover is the owner's: a whole unassigned
+    // item, or the shortfall an exact-amount split left.
+    const unassignedCents = bill.items.reduce(
+        (total, item) =>
+            total +
+            item.total_cents -
+            item.splits.reduce((sum, split) => sum + split.amount_cents, 0),
+        0,
+    );
 
-    const nameFor = (recipientId: string) =>
+    const displayName = (recipient: SplitRecipient) =>
+        recipient.is_self ? 'You' : recipient.name;
+
+    const nameFor = (recipientId: string) => {
+        const recipient = bill.recipients.find(
+            (candidate) => candidate.id === recipientId,
+        );
+
+        return recipient ? displayName(recipient) : '';
+    };
+
+    const avatarNameFor = (recipientId: string) =>
         bill.recipients.find((recipient) => recipient.id === recipientId)
             ?.name ?? '';
 
@@ -65,6 +88,22 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
             return 'Unclaimed';
         }
 
+        const mode = splitModeOf(item);
+        const covered = item.splits.reduce(
+            (sum, split) => sum + split.amount_cents,
+            0,
+        );
+
+        if (mode === 'amounts') {
+            return covered < item.total_cents
+                ? `Custom amounts · ${formatMoney(item.total_cents - covered, bill.currency)} left`
+                : 'Custom amounts';
+        }
+
+        if (mode === 'shares') {
+            return `By shares · ${item.splits.map((split) => split.shares).join(':')}`;
+        }
+
         if (item.splits.length === 1) {
             return `${nameFor(item.splits[0].recipient_id)} only`;
         }
@@ -75,8 +114,19 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
         return `Split ${item.splits.length} ways · ${isEven ? '' : '~'}${formatMoney(Math.min(...amounts), bill.currency)} each`;
     };
 
+    // One tap adds or removes the active person. An even split stays even and
+    // a split by shares keeps everyone else's shares; exact amounts can't be
+    // re-divided by a tap, so those open the editor instead.
     const toggle = (item: SplitItem) => {
-        if (activeId === null) {
+        if (activeId === null || bill.is_locked) {
+            return;
+        }
+
+        const mode = splitModeOf(item);
+
+        if (mode === 'amounts') {
+            setEditingItemId(item.id);
+
             return;
         }
 
@@ -84,17 +134,41 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
             (split) => split.recipient_id === activeId,
         );
 
-        const recipient_ids = assigned
-            ? item.splits
-                  .map((split) => split.recipient_id)
-                  .filter((id) => id !== activeId)
-            : [...item.splits.map((split) => split.recipient_id), activeId];
+        const payload =
+            mode === 'shares'
+                ? {
+                      mode,
+                      splits: [
+                          ...item.splits
+                              .filter(
+                                  (split) => split.recipient_id !== activeId,
+                              )
+                              .map((split) => ({
+                                  recipient_id: split.recipient_id,
+                                  shares: split.shares ?? 1,
+                              })),
+                          ...(assigned
+                              ? []
+                              : [{ recipient_id: activeId, shares: 1 }]),
+                      ],
+                  }
+                : {
+                      recipient_ids: assigned
+                          ? item.splits
+                                .map((split) => split.recipient_id)
+                                .filter((id) => id !== activeId)
+                          : [
+                                ...item.splits.map(
+                                    (split) => split.recipient_id,
+                                ),
+                                activeId,
+                            ],
+                  };
 
-        router.patch(
-            updateSplits.url([bill.id, item.id]),
-            { recipient_ids },
-            { preserveScroll: true, preserveState: true },
-        );
+        router.patch(updateSplits.url([bill.id, item.id]), payload, {
+            preserveScroll: true,
+            preserveState: true,
+        });
     };
 
     return (
@@ -121,6 +195,24 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                 </div>
             ) : (
                 <div className="flex flex-col gap-3.5">
+                    {bill.is_locked && (
+                        <div
+                            role="status"
+                            className="bg-muted flex items-start gap-2.5 rounded-lg px-3.5 py-3"
+                        >
+                            <Lock className="text-muted-foreground mt-0.5 size-5 shrink-0" />
+                            <span className="flex flex-col gap-0.5">
+                                <span className="text-sm font-bold">
+                                    Requests are out — assignments are locked
+                                </span>
+                                <span className="text-muted-foreground text-[13px]">
+                                    People are paying against these amounts.
+                                    Cancel the requests to make changes.
+                                </span>
+                            </span>
+                        </div>
+                    )}
+
                     <div
                         role="group"
                         aria-label="Who are you assigning for?"
@@ -147,7 +239,7 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                                         size="md"
                                     />
                                     <span className="w-full truncate text-[13px] font-bold">
-                                        {recipient.name}
+                                        {displayName(recipient)}
                                     </span>
                                     <span className="text-muted-foreground font-mono text-xs">
                                         {formatMoney(
@@ -162,14 +254,18 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
 
                     <div className="flex items-baseline justify-between">
                         <span className="text-[15px] font-extrabold">
-                            Tap everything {activeName} had
+                            {bill.is_locked
+                                ? `What ${activeName === 'You' ? 'you' : activeName} had`
+                                : `Tap everything ${activeName === 'You' ? 'you' : activeName} had`}
                         </span>
-                        <Link
-                            href={showBill(bill.id)}
-                            className="text-primary text-sm font-bold"
-                        >
-                            + Person
-                        </Link>
+                        {!bill.is_locked && (
+                            <Link
+                                href={showBill(bill.id)}
+                                className="text-primary text-sm font-bold"
+                            >
+                                + Person
+                            </Link>
+                        )}
                     </div>
 
                     <ul className="flex flex-col gap-2">
@@ -179,13 +275,14 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                             );
 
                             return (
-                                <li key={item.id}>
+                                <li key={item.id} className="flex gap-1.5">
                                     <button
                                         type="button"
                                         onClick={() => toggle(item)}
                                         aria-pressed={isActiveAssigned}
+                                        disabled={bill.is_locked}
                                         className={cn(
-                                            'flex min-h-16 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors',
+                                            'flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors disabled:cursor-default',
                                             isActiveAssigned
                                                 ? 'bg-success-soft/60 ring-primary ring-2 ring-inset'
                                                 : 'bg-card ring-border ring-1 ring-inset',
@@ -217,7 +314,7 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                                                                     key={
                                                                         split.recipient_id
                                                                     }
-                                                                    name={nameFor(
+                                                                    name={avatarNameFor(
                                                                         split.recipient_id,
                                                                     )}
                                                                     size="xs"
@@ -246,11 +343,44 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                                             )}
                                         </span>
                                     </button>
+                                    {!bill.is_locked && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            className="h-auto min-h-16 w-11 shrink-0 rounded-xl"
+                                            onClick={() =>
+                                                setEditingItemId(item.id)
+                                            }
+                                        >
+                                            <SlidersHorizontal />
+                                            <span className="sr-only">
+                                                Split {item.description}{' '}
+                                                unevenly
+                                            </span>
+                                        </Button>
+                                    )}
                                 </li>
                             );
                         })}
                     </ul>
                 </div>
+            )}
+
+            {editingItem && (
+                <SplitEditorDialog
+                    key={editingItem.id}
+                    billId={bill.id}
+                    currency={bill.currency}
+                    item={editingItem}
+                    people={bill.recipients}
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setEditingItemId(null);
+                        }
+                    }}
+                />
             )}
 
             <StickyFooter>
