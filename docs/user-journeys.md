@@ -46,7 +46,7 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 3. `/payment-methods/preview` — see the payer's page with a placeholder amount, before any bill exists. **Share this preview** mints a real public link at `/preview/{token}`.
 4. `/recipients` — add the people you split with regularly.
 
-**Friction worth designing away:** a new account lands on an empty bills list, and nothing steers it toward adding a payment method first. Requests can be sent without one, and the payer's page then reads "hasn't added a payment method yet" — a dead end created several steps earlier.
+**Steering a new account:** the bills list opens with a three-step "Get set up" checklist (add a payment method, add people, start a bill). Each step ticks itself off when its data exists, and the card disappears once all three are done. Empty states on each page point at the next step. Requests can't be sent until the owner has a payment method, so a payer never lands on a page with nothing to tap ([#68](https://github.com/ShaneRich5/payup/issues/68)).
 
 ## Journey 2 — The main loop, dinner to paid
 
