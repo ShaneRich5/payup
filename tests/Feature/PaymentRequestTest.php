@@ -49,7 +49,7 @@ test('guests cannot send payment requests', function () {
 });
 
 test('sending requests creates one per recipient for what they were assigned', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 4000,
@@ -77,7 +77,7 @@ test('sending requests creates one per recipient for what they were assigned', f
 });
 
 test('sending requests again skips recipients who already have one', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create();
     $recipients = Recipient::factory()->for($user, 'owner')->count(2)->create();
     $bill->recipients()->attach($recipients);
@@ -90,7 +90,7 @@ test('sending requests again skips recipients who already have one', function ()
 });
 
 test('a new recipient added later gets a request without disturbing existing ones', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create();
     $first = Recipient::factory()->for($user, 'owner')->create();
     $bill->recipients()->attach($first);
@@ -109,7 +109,7 @@ test('a new recipient added later gets a request without disturbing existing one
 });
 
 test('each recipient is asked for their own items plus a proportional share of the rest', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3600,
@@ -132,7 +132,7 @@ test('each recipient is asked for their own items plus a proportional share of t
 });
 
 test('a recipient with nothing assigned is skipped rather than asked for nothing', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 1000,
         'total_cents' => 1000,
@@ -148,7 +148,7 @@ test('a recipient with nothing assigned is skipped rather than asked for nothing
 });
 
 test('unassigned items are not billed to anyone', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3000,
@@ -166,7 +166,7 @@ test('unassigned items are not billed to anyone', function () {
 });
 
 test('a bill with no recipients sends nothing', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create();
 
     $this->actingAs($user)->post(route('bills.payment-requests.store', $bill))
@@ -176,7 +176,7 @@ test('a bill with no recipients sends nothing', function () {
 });
 
 test('payment requests cannot be sent for a bill owned by someone else', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->create();
     $recipient = Recipient::factory()->create();
     $bill->recipients()->attach($recipient);
@@ -188,7 +188,7 @@ test('payment requests cannot be sent for a bill owned by someone else', functio
 });
 
 test('a cancelled request is reissued for the same amount on the next send', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3600,
@@ -217,7 +217,7 @@ test('a cancelled request is reissued for the same amount on the next send', fun
 });
 
 test('the owner\'s own share counts towards the split but is never requested', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3600,

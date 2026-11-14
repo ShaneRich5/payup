@@ -45,8 +45,17 @@ class BillController extends Controller
                 'total_cents' => $bill->total_cents,
             ]);
 
+        $user = $request->user();
+
         return Inertia::render('bills/index', [
             'bills' => $bills,
+            // The first-run checklist: each step is done once its data exists,
+            // and the page hides the list once all three are.
+            'onboarding' => [
+                'has_payment_method' => $user->paymentMethods()->exists(),
+                'has_recipient' => $user->recipients()->where('is_self', false)->exists(),
+                'has_bill' => $bills->isNotEmpty(),
+            ],
         ]);
     }
 
@@ -102,6 +111,7 @@ class BillController extends Controller
                 'tip_cents' => $found->tip_cents,
                 'total_cents' => $found->total_cents,
                 'is_locked' => $found->isLocked(),
+                'owner_has_payment_methods' => $found->owner->paymentMethods()->exists(),
                 'can_send_requests' => $found->recipients->contains(
                     fn (Recipient $recipient): bool => ! $recipient->is_self
                         && isset($shares[$recipient->id])
