@@ -538,3 +538,56 @@ test('the edit form prefills modifier amounts in dollars, including negative amo
             ->where('bill.items.0.modifiers.0.amount', '-2.50')
     );
 });
+
+test('a free item totals zero without disturbing the bill total', function () {
+    $this->actingAs(User::factory()->create())
+        ->post(route('bills.store'), billPayload([
+            'tax' => '',
+            'tip' => '',
+            'items' => [
+                ['description' => 'Bread', 'quantity' => 2, 'unit_price' => '0.00'],
+                ['description' => 'Pasta', 'quantity' => 1, 'unit_price' => '18.00'],
+            ],
+        ]))
+        ->assertSessionHasNoErrors();
+
+    $bill = Bill::sole();
+
+    expect($bill->items()->where('description', 'Bread')->sole()->total_cents)->toBe(0);
+    expect($bill->subtotal_cents)->toBe(1800);
+    expect($bill->total_cents)->toBe(1800);
+});
+
+test('the stored total follows items as they are added and removed', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('bills.store'), billPayload([
+        'tax' => '',
+        'tip' => '',
+        'items' => [['description' => 'Pasta', 'quantity' => 1, 'unit_price' => '18.00']],
+    ]));
+
+    $bill = Bill::sole();
+    expect($bill->total_cents)->toBe(1800);
+
+    $this->actingAs($user)->patch(route('bills.update', $bill), billPayload([
+        'tax' => '',
+        'tip' => '',
+        'items' => [
+            ['description' => 'Pasta', 'quantity' => 1, 'unit_price' => '18.00'],
+            ['description' => 'Wine', 'quantity' => 2, 'unit_price' => '12.50'],
+        ],
+    ]))->assertSessionHasNoErrors();
+
+    expect($bill->refresh()->total_cents)->toBe(4300);
+    expect($bill->total_cents)->toBe((int) $bill->items()->sum('total_cents'));
+
+    $this->actingAs($user)->patch(route('bills.update', $bill), billPayload([
+        'tax' => '',
+        'tip' => '',
+        'items' => [['description' => 'Wine', 'quantity' => 2, 'unit_price' => '12.50']],
+    ]))->assertSessionHasNoErrors();
+
+    expect($bill->refresh()->total_cents)->toBe(2500);
+    expect($bill->total_cents)->toBe((int) $bill->items()->sum('total_cents'));
+});
