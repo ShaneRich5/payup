@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/select';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { cn, formatMoney } from '@/lib/utils';
-import { cancel, markPaid } from '@/routes/payment-requests';
+import { cancel, dismissReport, markPaid } from '@/routes/payment-requests';
 
 export type PaymentRequestData = {
     id: string;
@@ -24,6 +24,7 @@ export type PaymentRequestData = {
     status: string;
     status_label: string;
     url: string;
+    reported_payment_method: string | null;
     events: PaymentRequestEventData[];
 };
 
@@ -32,6 +33,7 @@ export type ProviderOption = { value: string; label: string };
 const statusLine: Record<string, string> = {
     sent: 'Sent · not opened yet',
     viewed: 'Opened their link',
+    reported_paid: 'Says they paid · check it came through',
     paid: 'Marked paid',
     cancelled: 'Request cancelled',
 };
@@ -62,6 +64,25 @@ export default function PaymentRequestRow({
 
     const cancelRequest = () => {
         router.post(cancel.url(request.id), {}, { preserveScroll: true });
+    };
+
+    const isReported = request.status === 'reported_paid';
+    const reportedLabel = providers.find(
+        (provider) => provider.value === request.reported_payment_method,
+    )?.label;
+
+    const confirmReport = () => {
+        router.post(
+            markPaid.url(request.id),
+            request.reported_payment_method
+                ? { payment_method: request.reported_payment_method }
+                : {},
+            { preserveScroll: true },
+        );
+    };
+
+    const dismissPaymentReport = () => {
+        router.post(dismissReport.url(request.id), {}, { preserveScroll: true });
     };
 
     return (
@@ -99,7 +120,35 @@ export default function PaymentRequestRow({
 
             {isOpen && (
                 <div className="flex flex-col gap-3 px-4 pb-4">
-                    {!isSettled && (
+                    {isReported && (
+                        <div className="bg-info-soft text-info-strong flex flex-col gap-2.5 rounded-lg px-3 py-3 text-[13px] font-semibold">
+                            <p>
+                                {request.recipient_name} says they paid
+                                {reportedLabel ? ` with ${reportedLabel}` : ''}.
+                                Did it come through?
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                                <Button
+                                    type="button"
+                                    className="text-[13px]"
+                                    onClick={confirmReport}
+                                >
+                                    <Check />
+                                    Yes, it's paid
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="text-[13px]"
+                                    onClick={dismissPaymentReport}
+                                >
+                                    Not yet
+                                </Button>
+                            </div>
+                        </div>
+                    )}
+
+                    {!isSettled && !isReported && (
                         <Select value={method} onValueChange={setMethod}>
                             <SelectTrigger
                                 className="w-full"

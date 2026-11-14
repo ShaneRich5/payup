@@ -14,7 +14,7 @@ use App\Models\PaymentRequestEvent;
 trait FormatsPaymentRequests
 {
     /**
-     * @return array{id: string, recipient_name: string, amount_cents: int, status: string, status_label: string, url: string, events: list<array{id: string, type: string, label: string, actor: string, payment_method: string|null, occurred_at: string|null}>}
+     * @return array{id: string, recipient_name: string, amount_cents: int, status: string, status_label: string, url: string, reported_payment_method: string|null, events: list<array{id: string, type: string, label: string, actor: string, payment_method: string|null, occurred_at: string|null}>}
      */
     protected function ownerPaymentRequestPayload(PaymentRequest $paymentRequest): array
     {
@@ -25,6 +25,7 @@ trait FormatsPaymentRequests
             'status' => $paymentRequest->status->value,
             'status_label' => $paymentRequest->status->label(),
             'url' => route('payment-requests.show', $paymentRequest->token),
+            'reported_payment_method' => $paymentRequest->reported_payment_method?->value,
             'events' => array_values($paymentRequest->events->map(fn (PaymentRequestEvent $event): array => [
                 'id' => $event->id,
                 'type' => $event->type->value,

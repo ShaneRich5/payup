@@ -34,6 +34,8 @@ use Illuminate\Support\Carbon;
  * @property PaymentProvider|null $payment_method
  * @property Carbon $sent_at
  * @property Carbon|null $viewed_at
+ * @property Carbon|null $reported_paid_at
+ * @property PaymentProvider|null $reported_payment_method
  * @property Carbon|null $paid_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -155,6 +157,8 @@ class PaymentRequest extends Model
             'payment_method' => PaymentProvider::class,
             'sent_at' => 'datetime',
             'viewed_at' => 'datetime',
+            'reported_paid_at' => 'datetime',
+            'reported_payment_method' => PaymentProvider::class,
             'paid_at' => 'datetime',
         ];
     }

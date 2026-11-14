@@ -57,6 +57,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('receipt-scans', fn (Request $request): Limit => Limit::perMinute(10)->by(
             $request->user()?->id ?: $request->ip()
         ));
+
+        RateLimiter::for('payment-request-reports', fn (Request $request): Limit => Limit::perMinute(5)->by(
+            $request->ip().'|'.$request->route('token')
+        ));
     }
 
     /**

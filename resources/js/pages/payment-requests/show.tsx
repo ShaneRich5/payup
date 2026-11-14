@@ -7,28 +7,34 @@ import {
     PayMethodsSection,
     PayPageShell,
 } from '@/components/pay-page';
+import PayReport from '@/components/pay-report';
 
 type Props = {
+    token: string;
     billTitle: string;
     ownerName: string;
     amountCents: number;
     currency: string;
     status: string;
+    reportedPaymentMethod: string | null;
     paymentMethods: PayableMethod[];
     breakdown: PayBreakdown | null;
 };
 
 export default function PaymentRequestShow({
+    token,
     billTitle,
     ownerName,
     amountCents,
     currency,
     status,
+    reportedPaymentMethod,
     paymentMethods,
     breakdown,
 }: Props) {
     const isSettled = status === 'paid';
     const isCancelled = status === 'cancelled';
+    const isReported = status === 'reported_paid';
 
     return (
         <>
@@ -53,12 +59,22 @@ export default function PaymentRequestShow({
                         }
                     />
 
-                    {!isSettled && !isCancelled && (
+                    {!isSettled && !isCancelled && !isReported && (
                         <PayMethodsSection
                             ownerName={ownerName}
                             methods={paymentMethods}
                             amountCents={amountCents}
                             note={billTitle}
+                        />
+                    )}
+
+                    {!isSettled && !isCancelled && (
+                        <PayReport
+                            token={token}
+                            ownerName={ownerName}
+                            methods={paymentMethods}
+                            status={status}
+                            reportedPaymentMethod={reportedPaymentMethod}
                         />
                     )}
                 </PayCard>

@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Actions\CancelPaymentRequest;
+use App\Actions\DismissPaymentReport;
 use App\Actions\MarkPaymentRequestPaid;
 use App\Actions\RecordPaymentRequestView;
+use App\Actions\ReportPaymentRequestPaid;
 use App\Actions\SendPaymentRequests;
 use App\BillModifierOperation;
 use App\Concerns\FormatsPaymentMethods;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\BillModifier;
+use App\Models\PaymentMethod;
 use App\Models\PaymentRequest;
 use App\PaymentProvider;
 use App\PaymentRequestStatus;
@@ -88,6 +91,48 @@ class PaymentRequestController extends Controller
     }
 
     /**
+     * The owner hasn't received what the payer said they sent.
+     */
+    public function dismissReport(Request $request, PaymentRequest $paymentRequest, DismissPaymentReport $dismissPaymentReport): RedirectResponse
+    {
+        $this->authorizeOwnership($request, $paymentRequest);
+
+        $dismissPaymentReport->handle($paymentRequest);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Marked as not paid yet.')]);
+
+        return back();
+    }
+
+    /**
+     * The payer says they've paid. Public, like the page it's on: the link is
+     * the only protection, which is why this can never mark a request paid on
+     * its own — see ReportPaymentRequestPaid.
+     */
+    public function reportPaid(Request $request, string $token, ReportPaymentRequestPaid $reportPaymentRequestPaid): RedirectResponse
+    {
+        $paymentRequest = PaymentRequest::where('token', $token)->with('owner.paymentMethods')->firstOrFail();
+
+        $acceptedProviders = $paymentRequest->owner->paymentMethods
+            ->map(fn (PaymentMethod $method): string => $method->provider->value)
+            ->unique()
+            ->values()
+            ->all();
+
+        $request->validate([
+            'payment_method' => ['nullable', Rule::enum(PaymentProvider::class), Rule::in($acceptedProviders)],
+        ]);
+
+        $method = $request->filled('payment_method')
+            ? PaymentProvider::from($request->string('payment_method')->toString())
+            : null;
+
+        $reportPaymentRequestPaid->handle($paymentRequest, $method, $request->ip(), $request->userAgent());
+
+        return back();
+    }
+
+    /**
      * The public page. No auth — opened by whoever the link was sent to.
      */
     public function show(Request $request, string $token, RecordPaymentRequestView $recordPaymentRequestView): Response
@@ -99,11 +144,13 @@ class PaymentRequestController extends Controller
         $recordPaymentRequestView->handle($paymentRequest, $request->ip(), $request->userAgent());
 
         return Inertia::render('payment-requests/show', [
+            'token' => $paymentRequest->token,
             'billTitle' => $paymentRequest->bill->title,
             'ownerName' => $paymentRequest->owner->name,
             'amountCents' => $paymentRequest->amount_cents,
             'currency' => $paymentRequest->currency,
             'status' => $paymentRequest->status->value,
+            'reportedPaymentMethod' => $paymentRequest->reported_payment_method?->label(),
             'paymentMethods' => $this->paymentMethodPayload($paymentRequest->owner),
             'breakdown' => $paymentRequest->status === PaymentRequestStatus::Cancelled
                 ? null
