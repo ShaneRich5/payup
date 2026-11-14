@@ -19,15 +19,16 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 | Enter a bill quickly while still at the table | Built — `/bills/create` |
 | Photograph the receipt instead of typing it | Built — `POST /receipt-scans`; `OCR_DRIVER` defaults to `fake`, so it is unproven against real receipts. Re-scan and image preview: [#30](https://github.com/ShaneRich5/payup/issues/30) |
 | Reuse the same people across bills | Built — `/recipients`, an address book, not per-bill retyping |
-| Record who had what | Built — `/bills/{bill}/splits`, even division per item |
-| Take a share of a dish I shared | **Not built** — [#49](https://github.com/ShaneRich5/payup/issues/49). The organizer can only cover a whole item by leaving it unassigned |
-| Charge uneven shares of one item | **Not built** — [#50](https://github.com/ShaneRich5/payup/issues/50) (shares), [#27](https://github.com/ShaneRich5/payup/issues/27) (exact amounts) |
-| Let one person cover tax and tip | **Not built** — [#28](https://github.com/ShaneRich5/payup/issues/28) |
+| Record who had what | Built — `/bills/{bill}/splits`, one tap per person splits an item evenly |
+| Take a share of a dish I shared | Built — **Add me** on the bill page puts the organizer on it ([#49](https://github.com/ShaneRich5/payup/issues/49)); their share shows as "Your share" and is never requested |
+| Charge uneven shares of one item | Built — the item's split editor on `/bills/{bill}/splits`: by shares ([#50](https://github.com/ShaneRich5/payup/issues/50)) or exact amounts ([#27](https://github.com/ShaneRich5/payup/issues/27)) |
+| Let one person cover tax and tip | **Not built** — backlog, [#28](https://github.com/ShaneRich5/payup/issues/28). Tax, tip and fees are spread in proportion to each person's items |
 | Cap what someone pays when they are short | **Not built** — [#51](https://github.com/ShaneRich5/payup/issues/51) |
 | Ask each person for exactly their share | Built — `POST /bills/{bill}/payment-requests` |
 | Tell them, without leaving the app | **Not built** — no notification channel ([#19](https://github.com/ShaneRich5/payup/issues/19)). Copy each link and paste it yourself |
 | See who has paid | Built — request statuses, updated by hand via `mark-paid` |
-| Trust the arithmetic | Built — see [`split-math.md`](split-math.md) — except that a second send charges tax, tip and fees again ([#48](https://github.com/ShaneRich5/payup/issues/48)) |
+| Fix a bill after sending | Built — the bill is locked while requests are out; cancel them, edit, and send again to reissue |
+| Trust the arithmetic | Built — see [`split-math.md`](split-math.md); every send allocates the whole bill, so a later send never charges tax, tip and fees twice ([#48](https://github.com/ShaneRich5/payup/issues/48)) |
 
 ## Payer stories
 
@@ -51,13 +52,13 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 
 1. **Enter the bill** — `/bills/create`. Photograph the receipt or type the items. Extracted items are always editable; correcting them is the expected path, not a failure. Tax and tip are flat amounts read off the receipt. Per-item extras and bill-level fees or promos can be added here.
 2. **Check it over** — `/bills/{bill}`. Totals, the people on the bill, and inline adding of recipients.
-3. **Assign** — `/bills/{bill}/splits`. Pick a person, tap the items that were theirs. A running unassigned remainder is shown; whatever stays unassigned is the organizer's to cover, deliberately, and is never treated as an error.
-4. **Send** — back on `/bills/{bill}`. One request per person who has something assigned. Each amount is their assigned items plus a proportional share of tax, tip and fees, frozen at that moment.
+3. **Assign** — `/bills/{bill}/splits`. Pick a person, tap the items that were theirs; the organizer can add themselves with **Add me** and take their own dishes. An item's split editor divides it by shares or exact amounts instead of evenly. A running unassigned remainder is shown; whatever stays unassigned is the organizer's to cover, deliberately, and is never treated as an error.
+4. **Send** — back on `/bills/{bill}`. One request per person who has something assigned, except the organizer. Each amount is their assigned items plus a proportional share of tax, tip and fees, frozen at that moment. From here the bill is locked until every request is cancelled.
 5. **Deliver** — copy each link and paste it into the group chat. Payup does not send anything.
 6. **They pay** — the payer opens `/pay/{token}`, which flips the request to Viewed, and taps a method. Their payment app opens with the amount and note filled in. The money moves outside Payup.
 7. **Close it out** — the organizer marks the request paid, optionally recording which method was used.
 
-**Where this loop breaks today:** delivery is manual (step 5); the organizer cannot hold a share of a shared dish ([#49](https://github.com/ShaneRich5/payup/issues/49)); editing a bill after assigning clears the splits, because items are replaced rather than matched by id; and sending in two batches double-charges the tax, tip and fees pool ([#48](https://github.com/ShaneRich5/payup/issues/48)).
+**Where this loop breaks today:** delivery is manual (step 5); and editing a bill after assigning clears the splits, because items are replaced rather than matched by id — which now also means correcting a bill after sending is cancel, edit, re-assign, resend.
 
 ## Journey 3 — The payer, one screen, under a minute
 
@@ -77,7 +78,7 @@ Questions 3 and 5 are where this screen loses trust, and both are design problem
 
 ## Journey 5 — Chasing and closing out
 
-`Sent → Viewed → Paid`, or `Cancelled`. A cancelled request keeps its row so the bill's history stays honest. `PartiallyPaid` and `Expired` exist in `PaymentRequestStatus` but nothing sets them today. There are no reminders and no activity history beyond the timestamps on the request itself.
+`Sent → Viewed → Paid`, or `Cancelled`. A cancelled request keeps its row so the bill's history stays honest, and the next send reissues it with a fresh link. `PartiallyPaid` exists in `PaymentRequestStatus` but nothing sets it today. Requests never expire. There are no reminders yet — reminders for both the payer and the organizer are the follow-up ([#19](https://github.com/ShaneRich5/payup/issues/19)) — and no activity history beyond the timestamps on the request itself.
 
 ## What this means for the redesign
 

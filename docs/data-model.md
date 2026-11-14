@@ -85,6 +85,7 @@ erDiagram
     RECIPIENT {
         ulid id PK
         ulid owner_id FK
+        bool is_self "the owner themselves, at most one per owner"
         string name
         string email "nullable"
         string phone "nullable"
@@ -95,6 +96,7 @@ erDiagram
         ulid bill_item_id FK
         ulid recipient_id FK
         int amount_cents "explicit, resolved amount"
+        int shares "nullable, the weight it was resolved from; display only"
     }
 
     PAYMENT_METHOD {
@@ -123,7 +125,7 @@ erDiagram
         string token UK "high-entropy, not the id"
         int amount_cents "frozen when sent"
         string currency
-        string status "pending, sent, viewed, partially_paid, paid, cancelled, expired"
+        string status "pending, sent, viewed, partially_paid, paid, cancelled"
         string payment_method "nullable, how they said they paid"
         timestamp sent_at
         timestamp viewed_at "nullable"
@@ -205,6 +207,8 @@ Removing a recipient from a bill (`BillRecipientController::destroy()`) detaches
 
 Editing a recipient's name at `/recipients` does **not** rewrite their `display_name`-equivalent on bills they're already on, because there is no separate snapshot — `Recipient.name` is read live everywhere it's shown. A rename is retroactive on every past bill. This is a real tradeoff against the immutability principle used elsewhere in this schema (frozen payment-request amounts, immutable receipts); revisit if editing history ever needs to stay stable.
 
+**The owner can be a recipient of their own bill.** One recipient per owner may have `is_self` set (a partial unique index enforces at most one). It's created the first time the owner taps **Add me** on a bill (`User::selfRecipient()`, `AddOwnerToBill`), named after the user — with " (you)" appended if they already saved someone under exactly that name — and reused on every later bill. Its share is part of the allocation, so the bill balances with the owner's own dishes on it, but `SendPaymentRequests` never sends it a request; the bill page shows it as **Your share**. It's left out of the **People** address book, since it isn't someone the owner manages. See [`decisions.md`](decisions.md).
+
 This directly replaces the earlier `Participant` model, where a fresh row was created per bill and the same person had to be re-typed every time. See [`decisions.md`](decisions.md) and the now-closed [issue #24](https://github.com/ShaneRich5/payup/issues/24).
 
 ### bill_recipient (pivot)
@@ -213,7 +217,7 @@ Who is splitting a bill, before any item has been assigned to them — a bill's 
 
 ### BillItemSplit
 
-The amount of one `BillItem` assigned to one `Recipient`, stored as an **explicit, resolved `amount_cents`** rather than a percentage or a share count. An item can be split between several people (the shared-appetizer case), so this is a table rather than a nullable `recipient_id` column on `bill_items`.
+The amount of one `BillItem` assigned to one `Recipient`, stored as an **explicit, resolved `amount_cents`** rather than a percentage or a share count. `shares` records the weight the amount was resolved from (1 for an even split, the weight for a split by shares, null for an exact amount) so the assignment screen can show "2 shares" again; it is never used to re-derive `amount_cents`. An item can be split between several people (the shared-appetizer case), so this is a table rather than a nullable `recipient_id` column on `bill_items`.
 
 This replaces the earlier `LineItemAssignment` design, which stored `shares` (e.g. "2 of 3 shares to this person") and re-derived the actual amount on every read. Storing the resolved amount instead means:
 
@@ -221,11 +225,17 @@ This replaces the earlier `LineItemAssignment` design, which stored `shares` (e.
 - The result is auditable — the number in the database is the number that was actually agreed to.
 - Historical splits never silently change if the rounding algorithm is later adjusted.
 
-**Assignment is an even division of the item, replaced wholesale.** Splits are made at **Assign items** (`/bills/{bill}/splits`, `BillItemSplitController`) — pick a person, tap the items that were theirs. Every toggle deletes that item's splits and recreates them by running the item's `total_cents` through `AllocateBillTotal::allocate()` with equal weights, so an item's splits always sum to exactly its total (see [`split-math.md`](split-math.md)). The stored column is a free amount, so uneven custom splits ("$4 for Alex, $6 for Sam") are representable, but nothing produces them yet.
+**Assignment is replaced wholesale, in one of three modes.** Splits are made at **Assign items** (`/bills/{bill}/splits`, `BillItemSplitController`, via the `AssignBillItem` action) — pick a person, tap the items that were theirs. Every change deletes that item's splits and recreates them:
+
+- **Even** (the one-tap default): the item's `total_cents` runs through `AllocateBillTotal::allocate()` with equal weights.
+- **By shares**: the same allocator with integer weights, so "Alex had two of the three slices" is 2:1. A share of 0 leaves that person off the item.
+- **Exact amounts**: the cents the owner typed. They may add up to less than the item — the shortfall is the owner's, like an unassigned item — but never more (refused at validation).
+
+Even and shares always sum to exactly the item's total (see [`split-math.md`](split-math.md)). A tap on an item split by shares keeps everyone else's weights; a tap on an item with exact amounts opens the editor instead, since there's no honest way to re-divide typed amounts.
 
 **Assignment is scoped to the bill's guest list.** Only a `Recipient` already on `bill_recipient` can be assigned an item; taking someone off a bill deletes their splits on it (`BillRecipientController::destroy()`), since leaving them behind would strand that cost where no one's share includes it. Editing a bill's items also clears their splits — items are replaced wholesale, and splits cascade off them.
 
-**An item assigned to nobody is the owner's.** Nothing requires a bill to be fully assigned; the unassigned remainder is shown on both the bill page and the assignment page as what the owner is covering, rather than blocking sends. See [`decisions.md`](decisions.md).
+**An item assigned to nobody is the owner's**, and so is whatever an exact-amount split left over (`Bill::unassignedCents()`). Nothing requires a bill to be fully assigned; the unassigned remainder is shown on both the bill page and the assignment page as what the owner is covering, rather than blocking sends. See [`decisions.md`](decisions.md).
 
 ### PaymentMethod
 
@@ -253,17 +263,21 @@ A shareable, unauthenticated snapshot of the preview mock: an `amount_cents`, an
 
 ### PaymentRequest
 
-A tracked ask: "you owe this much for this bill, here is how to pay me." One per recipient, created when the bill's owner sends requests for a bill (**Send payment requests** on the bill page).
+A tracked ask: "you owe this much for this bill, here is how to pay me." At most one *live* (non-cancelled) request per recipient per bill, enforced by a partial unique index; created when the bill's owner sends requests for a bill (**Send payment requests** on the bill page).
 
 **Each recipient is asked for what they were assigned.** `SendPaymentRequests` sums each recipient's `BillItemSplit` rows for their item total, then lets `AllocateBillTotal::handle()` layer the bill-level pool (both modifier stages, tax, tip) on top in proportion to that total — so someone who ordered twice as much pays twice as much of the tip. Items nobody was assigned are not billed to anyone; the owner covers them.
 
-**A recipient with nothing assigned is skipped, not sent a $0 request.** The unique `(bill_id, recipient_id)` constraint makes a request permanent for that pair, so a $0 row would block ever billing that person properly once they do have items. Sending again later picks them up.
+**The whole bill is allocated on every send**, across everyone with items (the owner's own entry included), and only then are requests created for the people who lack a live one. Allocating just the people in the current batch would hand each batch the entire pool again and charge tax, tip and fees twice ([#48](https://github.com/ShaneRich5/payup/issues/48)). Because a bill with live requests is locked, the allocation can't have moved since the earlier requests went out, so the batches always add up.
 
-**The amount is frozen when the request is sent**, copied from that recipient's share at that moment. See [`split-math.md`](split-math.md). If the owner corrects the bill afterwards, what someone was already asked for does not silently change underneath them — a stale request should be cancelled and reissued, not edited, though reissuing isn't built: a unique `(bill_id, recipient_id)` constraint means a recipient can have exactly one request per bill, ever, for now. Sending again only fills in recipients who don't have one yet.
+**A recipient with nothing assigned is skipped, not sent a $0 request.** A live request blocks a second one for that pair, so a $0 row would have to be cancelled before that person could be billed properly. Skipping them costs nothing.
+
+**The amount is frozen when the request is sent**, copied from that recipient's share at that moment. See [`split-math.md`](split-math.md). What someone was already asked for never silently changes underneath them: **a bill with any live request is locked** (`BillPolicy::update`) — items, modifiers, tax, tip, who's on the bill and who was assigned what all refuse changes, paid requests included. To correct a bill, the owner cancels its requests, which unlocks it, edits, and sends again.
+
+**A cancelled request can be reissued.** Cancelling frees the (bill, recipient) pair; the next send creates a fresh request with a new token, and the cancelled row stays as history.
 
 **`token` is a separate high-entropy value, not the row's id**, generated by the same `GeneratesShareToken` trait `PreviewLink` uses. The request is opened by people with no account, so the link is the only thing protecting the page. ULIDs are time-ordered, which makes two requests created moments apart similar enough to be worth guessing at — fine behind auth, not fine for a public link.
 
-**Status starts at `sent`, not `pending`.** There is no notification channel yet ([issue #19](https://github.com/ShaneRich5/payup/issues/19)) — the app's job ends at making the link exist and work, and the owner sends it themselves outside the app (text, copy-paste). `pending` would describe a state this app never actually has. `viewed` is set the first time the public page loads, and only advances from `sent` — visiting an already-`paid` or `cancelled` request's page doesn't regress its status. `paid` is set manually by the owner, optionally recording `payment_method` (reusing the `PaymentProvider` enum). **`partially_paid` and `expired` are defined in the enum but nothing sets them yet** — no partial-amount tracking exists, and there's no expiry policy (see Open).
+**Status starts at `sent`, not `pending`.** There is no notification channel yet ([issue #19](https://github.com/ShaneRich5/payup/issues/19)) — the app's job ends at making the link exist and work, and the owner sends it themselves outside the app (text, copy-paste). `pending` would describe a state this app never actually has. `viewed` is set the first time the public page loads, and only advances from `sent` — visiting an already-`paid` or `cancelled` request's page doesn't regress its status. `paid` is set manually by the owner, optionally recording `payment_method` (reusing the `PaymentProvider` enum). **`partially_paid` is defined in the enum but nothing sets it yet** — no partial-amount tracking exists. Requests never expire, so there is no expired state; reminders for both the payer and the organizer are the follow-up ([#19](https://github.com/ShaneRich5/payup/issues/19)).
 
 **There is no separate payments/receipts table.** Whether a request has been paid is tracked directly on `status`, exactly as above — this is a deliberate simplification from an earlier pass at this schema that introduced an immutable `Receipt` entity before there was a payment provider to justify it. See [`decisions.md`](decisions.md).
 
@@ -285,12 +299,9 @@ A business account, structurally similar to `User`, with its own payment methods
 
 ## Open questions
 
-- Should a bill modifier ever be assignable to specific recipients instead of allocated proportionally (a delivery fee paid entirely by the person who ordered delivery)? `AllocateBillTotal` allocates proportionally with no override today; a manual override would need a column, or a join table, that does not exist yet.
+- Should a bill modifier, tax or tip ever be assignable to specific recipients instead of allocated proportionally (a delivery fee paid entirely by the person who ordered delivery)? Yes eventually — in the backlog as [#28](https://github.com/ShaneRich5/payup/issues/28). Proportional is the default until then; a manual override would need a column, or a join table, that does not exist yet.
 - Should `sort_order` be exposed in the UI at all? Because each stage resolves against a fixed base, reordering modifiers never changes a total — so the control would be purely cosmetic.
-- Should an uneven custom split ("$4 for Alex, $6 for Sam") be enterable? The column stores a free amount, so the schema allows it; only even division is built. Over- or under-allocating one item can't happen today, since every split is generated from the item's own total.
-- Do payment requests expire by default? `expired` is defined on `PaymentRequestStatus` but nothing sets it. (A cancelled request's page is decided — it shows a cancelled state rather than 404ing.)
 - Who can be the payee on a request — always the bill's owner, or could different recipients pay different people on the same bill? Always the owner today (`SendPaymentRequests` hardcodes it).
-- Can a recipient's request ever be reissued after being cancelled? A unique `(bill_id, recipient_id)` constraint currently makes a cancelled request permanent — there's no path back to a live link for that recipient on that bill.
 - Are payment methods purely self-reported, or does Payup verify any of them against the provider?
 - Should renaming a `Recipient` at `/recipients` be retroactive on bills they're already on, or should a bill snapshot the name at the time they were added (matching the immutability pattern used for payment requests and receipts elsewhere in this schema)? Live rename is what's built today.
 
