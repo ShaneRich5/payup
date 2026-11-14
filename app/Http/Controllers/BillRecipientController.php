@@ -2,25 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Concerns\ResolvesOwnBill;
+use App\Actions\AddOwnerToBill;
 use App\Http\Requests\BillRecipientRequest;
+use App\Models\Bill;
 use App\Models\BillItemSplit;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
 class BillRecipientController extends Controller
 {
-    use ResolvesOwnBill;
-
     /**
      * Put someone on a bill, reusing them from the owner's address book when the
-     * name is already known.
+     * name is already known. Typing your own saved name puts you on it, the
+     * same as "Add me".
      */
-    public function store(BillRecipientRequest $request, string $bill): RedirectResponse
+    public function store(BillRecipientRequest $request, Bill $bill): RedirectResponse
     {
-        $found = $this->findOwnBill($request, $bill);
-
         $recipient = $request->user()->recipients()->firstOrCreate(
             ['name' => $request->string('name')->toString()],
             [
@@ -29,7 +27,20 @@ class BillRecipientController extends Controller
             ],
         );
 
-        $found->recipients()->attach($recipient);
+        $bill->recipients()->attach($recipient);
+
+        return back();
+    }
+
+    /**
+     * "Add me": the owner takes a share of their own bill, so it balances
+     * without them leaving dishes unassigned to cover them.
+     */
+    public function storeSelf(Bill $bill, AddOwnerToBill $addOwnerToBill): RedirectResponse
+    {
+        Gate::authorize('update', $bill);
+
+        $addOwnerToBill->handle($bill);
 
         return back();
     }
@@ -42,14 +53,14 @@ class BillRecipientController extends Controller
      * strand that cost, since nobody's share would include it any more and it
      * would quietly drop out of every request generated afterwards.
      */
-    public function destroy(Request $request, string $bill, string $recipient): RedirectResponse
+    public function destroy(Bill $bill, string $recipient): RedirectResponse
     {
-        $found = $this->findOwnBill($request, $bill);
+        Gate::authorize('update', $bill);
 
-        $found->recipients()->findOrFail($recipient);
-        $found->recipients()->detach($recipient);
+        $bill->recipients()->findOrFail($recipient);
+        $bill->recipients()->detach($recipient);
 
-        BillItemSplit::whereIn('bill_item_id', $found->items()->select('id'))
+        BillItemSplit::whereIn('bill_item_id', $bill->items()->select('id'))
             ->where('recipient_id', $recipient)
             ->delete();
 

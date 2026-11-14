@@ -5,7 +5,8 @@ namespace App;
 /**
  * A payment request's lifecycle. Only `Sent`, `Viewed`, `Paid`, and
  * `Cancelled` currently have a code path that sets them — see docs/decisions.md
- * for why `PartiallyPaid` and `Expired` are defined but not yet reachable.
+ * for why `PartiallyPaid` is defined but not yet reachable. Requests never
+ * expire, so there is no expired state.
  */
 enum PaymentRequestStatus: string
 {
@@ -14,7 +15,6 @@ enum PaymentRequestStatus: string
     case PartiallyPaid = 'partially_paid';
     case Paid = 'paid';
     case Cancelled = 'cancelled';
-    case Expired = 'expired';
 
     public function label(): string
     {
@@ -24,7 +24,6 @@ enum PaymentRequestStatus: string
             self::PartiallyPaid => 'Partially paid',
             self::Paid => 'Paid',
             self::Cancelled => 'Cancelled',
-            self::Expired => 'Expired',
         };
     }
 }

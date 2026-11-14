@@ -13,12 +13,14 @@ class RecipientController extends Controller
 {
     /**
      * List the current user's address book, with how many bills each person
-     * is currently on.
+     * is currently on. The user's own entry isn't listed: it's managed by
+     * "Add me" on a bill, not edited here like a friend's.
      */
     public function index(Request $request): Response
     {
         return Inertia::render('recipients/index', [
             'recipients' => $request->user()->recipients()
+                ->where('is_self', false)
                 ->withCount('bills')
                 ->orderBy('name')
                 ->get()

@@ -223,3 +223,40 @@ test('deleting a user removes the recipients they owned', function () {
 
     $this->assertModelMissing($recipient);
 });
+
+test('the owner can add themselves to a bill, reusing the same entry on every bill', function () {
+    $user = User::factory()->create(['name' => 'Shane Richards']);
+    [$first, $second] = Bill::factory()->for($user, 'owner')->count(2)->create()->all();
+
+    $this->actingAs($user)->post(route('bills.recipients.store-self', $first))
+        ->assertSessionHasNoErrors()->assertRedirect();
+    $this->actingAs($user)->post(route('bills.recipients.store-self', $first));
+    $this->actingAs($user)->post(route('bills.recipients.store-self', $second));
+
+    $me = Recipient::where('is_self', true)->sole();
+
+    expect($me->owner_id)->toBe($user->id);
+    expect($me->name)->toBe('Shane Richards');
+    expect($first->recipients()->pluck('recipients.id')->all())->toBe([$me->id]);
+    expect($second->recipients()->pluck('recipients.id')->all())->toBe([$me->id]);
+});
+
+test('the owner\'s own entry does not collide with someone saved under the same name', function () {
+    $user = User::factory()->create(['name' => 'Alex']);
+    Recipient::factory()->for($user, 'owner')->create(['name' => 'Alex']);
+    $bill = Bill::factory()->for($user, 'owner')->create();
+
+    $this->actingAs($user)->post(route('bills.recipients.store-self', $bill))
+        ->assertSessionHasNoErrors();
+
+    expect(Recipient::where('is_self', true)->sole()->name)->toBe('Alex (you)');
+});
+
+test('the owner cannot be added to someone else\'s bill', function () {
+    $user = User::factory()->create();
+    $bill = Bill::factory()->create();
+
+    $this->actingAs($user)->post(route('bills.recipients.store-self', $bill))->assertNotFound();
+
+    $this->assertDatabaseCount('recipients', 0);
+});

@@ -25,6 +25,16 @@ class RecipientFactory extends Factory
     }
 
     /**
+     * The owner's own entry in their address book.
+     */
+    public function self(): static
+    {
+        return $this->state(fn (): array => [
+            'is_self' => true,
+        ]);
+    }
+
+    /**
      * A recipient who can actually be sent a payment request.
      */
     public function reachable(): static
