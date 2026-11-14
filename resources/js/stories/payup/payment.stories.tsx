@@ -56,6 +56,7 @@ const requests: PaymentRequestData[] = [
     status: String(status),
     status_label: String(label),
     url: `https://payup.test/pay/token-${index}`,
+    events: [],
 }));
 
 const meta = {

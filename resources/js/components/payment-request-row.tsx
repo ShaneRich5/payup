@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
+import PaymentRequestActivity from '@/components/payment-request-activity';
+import type { PaymentRequestEventData } from '@/components/payment-request-activity';
 import PersonAvatar from '@/components/person-avatar';
 import StatusPill from '@/components/status-pill';
 import { Button } from '@/components/ui/button';
@@ -22,6 +24,7 @@ export type PaymentRequestData = {
     status: string;
     status_label: string;
     url: string;
+    events: PaymentRequestEventData[];
 };
 
 export type ProviderOption = { value: string; label: string };
@@ -157,6 +160,16 @@ export default function PaymentRequestRow({
                             </Button>
                         )}
                     </div>
+
+                    <PaymentRequestActivity
+                        events={request.events}
+                        providerLabels={Object.fromEntries(
+                            providers.map((provider) => [
+                                provider.value,
+                                provider.label,
+                            ]),
+                        )}
+                    />
 
                     {!isSettled && (
                         <button

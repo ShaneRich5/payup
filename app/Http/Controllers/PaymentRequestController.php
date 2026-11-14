@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CancelPaymentRequest;
+use App\Actions\MarkPaymentRequestPaid;
+use App\Actions\RecordPaymentRequestView;
 use App\Actions\SendPaymentRequests;
 use App\BillModifierOperation;
 use App\Concerns\FormatsPaymentMethods;
@@ -50,7 +53,7 @@ class PaymentRequestController extends Controller
      * said they paid. This is bookkeeping, not payment processing — see
      * docs/decisions.md.
      */
-    public function markPaid(Request $request, PaymentRequest $paymentRequest): RedirectResponse
+    public function markPaid(Request $request, PaymentRequest $paymentRequest, MarkPaymentRequestPaid $markPaymentRequestPaid): RedirectResponse
     {
         $this->authorizeOwnership($request, $paymentRequest);
 
@@ -62,7 +65,7 @@ class PaymentRequestController extends Controller
             ? PaymentProvider::from($request->string('payment_method')->toString())
             : null;
 
-        $paymentRequest->markPaid($method);
+        $markPaymentRequestPaid->handle($paymentRequest, $method);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Marked as paid.')]);
 
@@ -73,11 +76,11 @@ class PaymentRequestController extends Controller
      * Call off a request. The row stays, marked cancelled, rather than being
      * deleted — a bill's history should still show it existed.
      */
-    public function cancel(Request $request, PaymentRequest $paymentRequest): RedirectResponse
+    public function cancel(Request $request, PaymentRequest $paymentRequest, CancelPaymentRequest $cancelPaymentRequest): RedirectResponse
     {
         $this->authorizeOwnership($request, $paymentRequest);
 
-        $paymentRequest->cancel();
+        $cancelPaymentRequest->handle($paymentRequest);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Request cancelled.')]);
 
@@ -87,13 +90,13 @@ class PaymentRequestController extends Controller
     /**
      * The public page. No auth — opened by whoever the link was sent to.
      */
-    public function show(string $token): Response
+    public function show(Request $request, string $token, RecordPaymentRequestView $recordPaymentRequestView): Response
     {
         $paymentRequest = PaymentRequest::where('token', $token)
             ->with('bill', 'owner')
             ->firstOrFail();
 
-        $paymentRequest->markViewed();
+        $recordPaymentRequestView->handle($paymentRequest, $request->ip(), $request->userAgent());
 
         return Inertia::render('payment-requests/show', [
             'billTitle' => $paymentRequest->bill->title,

@@ -4,13 +4,17 @@ namespace App\Models;
 
 use App\Concerns\GeneratesShareToken;
 use App\PaymentProvider;
+use App\PaymentRequestEventActor;
+use App\PaymentRequestEventType;
 use App\PaymentRequestStatus;
 use Database\Factories\PaymentRequestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -36,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property-read Bill $bill
  * @property-read Recipient $recipient
  * @property-read User $owner
+ * @property-read Collection<int, PaymentRequestEvent> $events
  */
 #[Fillable(['recipient_id', 'owner_id', 'amount_cents', 'currency', 'status', 'sent_at'])]
 class PaymentRequest extends Model
@@ -68,6 +73,39 @@ class PaymentRequest extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * The request's activity log, oldest first.
+     *
+     * @return HasMany<PaymentRequestEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(PaymentRequestEvent::class)->oldest()->orderBy('id');
+    }
+
+    /**
+     * Append an entry to the activity log. Only events the payer causes on
+     * the public page should pass an IP address or user agent; both are
+     * scrubbed after a retention window (docs/data-model.md).
+     *
+     * @param  array<string, mixed>|null  $metadata
+     */
+    public function recordEvent(
+        PaymentRequestEventType $type,
+        PaymentRequestEventActor $actor,
+        ?array $metadata = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): PaymentRequestEvent {
+        return $this->events()->create([
+            'type' => $type,
+            'actor' => $actor,
+            'metadata' => $metadata,
+            'ip_address' => $ipAddress,
+            'user_agent' => $userAgent === null ? null : mb_substr($userAgent, 0, 255),
+        ]);
     }
 
     /**
