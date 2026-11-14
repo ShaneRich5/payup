@@ -1,7 +1,9 @@
 import { Head } from '@inertiajs/react';
 import type { PayableMethod } from '@/components/payable-method-list';
+import type { PayBreakdown } from '@/components/pay-page';
 import {
     PayAmountHeader,
+    PayCard,
     PayMethodsSection,
     PayPageShell,
 } from '@/components/pay-page';
@@ -13,6 +15,7 @@ type Props = {
     currency: string;
     status: string;
     paymentMethods: PayableMethod[];
+    breakdown: PayBreakdown | null;
 };
 
 export default function PaymentRequestShow({
@@ -22,6 +25,7 @@ export default function PaymentRequestShow({
     currency,
     status,
     paymentMethods,
+    breakdown,
 }: Props) {
     const isSettled = status === 'paid';
     const isCancelled = status === 'cancelled';
@@ -33,24 +37,31 @@ export default function PaymentRequestShow({
             </Head>
 
             <PayPageShell>
-                <PayAmountHeader
-                    ownerName={ownerName}
-                    amountCents={amountCents}
-                    currency={currency}
-                    description={billTitle}
-                    status={
-                        isCancelled ? 'cancelled' : isSettled ? 'paid' : 'open'
-                    }
-                />
-
-                {!isSettled && !isCancelled && (
-                    <PayMethodsSection
+                <PayCard heading={`${ownerName} / ${billTitle}`}>
+                    <PayAmountHeader
                         ownerName={ownerName}
-                        methods={paymentMethods}
                         amountCents={amountCents}
-                        note={billTitle}
+                        currency={currency}
+                        description={billTitle}
+                        breakdown={breakdown}
+                        status={
+                            isCancelled
+                                ? 'cancelled'
+                                : isSettled
+                                  ? 'paid'
+                                  : 'open'
+                        }
                     />
-                )}
+
+                    {!isSettled && !isCancelled && (
+                        <PayMethodsSection
+                            ownerName={ownerName}
+                            methods={paymentMethods}
+                            amountCents={amountCents}
+                            note={billTitle}
+                        />
+                    )}
+                </PayCard>
             </PayPageShell>
         </>
     );
