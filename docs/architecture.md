@@ -33,7 +33,7 @@ So:
 
 Both call the same actions. The cost of this arrangement is maintaining two response shapes for overlapping features; the benefit is that neither client constrains the other. Pushing logic into actions early is what keeps that cost low.
 
-The API surface does not exist yet — it arrives with the mobile client. The important part today is that nothing blocks it.
+The API's first phase covers auth, the address book, payment methods, preview links and receipt scans. Bills, splits and payment requests come next. See [`api.md`](api.md).
 
 ## Typed routes via Wayfinder
 

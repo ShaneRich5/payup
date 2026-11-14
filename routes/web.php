@@ -25,7 +25,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('bills/create', [BillController::class, 'create'])->name('bills.create');
     Route::post('bills', [BillController::class, 'store'])->name('bills.store');
 
-    Route::post('receipt-scans', [ReceiptScanController::class, 'store'])->name('receipt-scans.store');
+    Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
+        ->middleware('throttle:receipt-scans')
+        ->name('receipt-scans.store');
 
     Route::get('bills/{bill}', [BillController::class, 'show'])
         ->whereUlid('bill')

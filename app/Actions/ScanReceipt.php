@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Ocr\ReceiptLineItem;
 use App\Ocr\ReceiptOcrProvider;
+use App\Ocr\ReceiptScanResult;
 use Illuminate\Http\UploadedFile;
 
 class ScanReceipt
@@ -21,7 +22,7 @@ class ScanReceipt
      */
     public function handle(UploadedFile $receipt): array
     {
-        $result = $this->provider->scan($receipt->getRealPath());
+        $result = $this->scan($receipt);
 
         return [
             'items' => array_map(
@@ -36,6 +37,15 @@ class ScanReceipt
             'tax' => $result->taxCents !== null ? $this->toDecimal($result->taxCents) : '',
             'tip' => $result->tipCents !== null ? $this->toDecimal($result->tipCents) : '',
         ];
+    }
+
+    /**
+     * The provider's raw reading, in integer cents — for clients that build
+     * their own bill form (the API) rather than the web form's decimal strings.
+     */
+    public function scan(UploadedFile $receipt): ReceiptScanResult
+    {
+        return $this->provider->scan($receipt->getRealPath());
     }
 
     private function toDecimal(int $cents): string

@@ -1,0 +1,50 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AuthTokenController;
+use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\PaymentMethodController;
+use App\Http\Controllers\Api\V1\PaymentProviderController;
+use App\Http\Controllers\Api\V1\PreviewLinkController;
+use App\Http\Controllers\Api\V1\ReceiptScanController;
+use App\Http\Controllers\Api\V1\RecipientController;
+use App\Http\Controllers\Api\V1\RegisterController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Versioned JSON API for the mobile app (and later an MCP server). Token auth
+| via Sanctum; every endpoint calls the same actions as the web controllers.
+| See docs/api.md.
+*/
+
+Route::prefix('v1')->name('api.v1.')->group(function () {
+    Route::post('auth/token', [AuthTokenController::class, 'store'])
+        ->middleware('throttle:api-token')
+        ->name('auth.token.store');
+
+    Route::post('auth/register', [RegisterController::class, 'store'])
+        ->middleware('throttle:api-register')
+        ->name('auth.register');
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::delete('auth/token', [AuthTokenController::class, 'destroy'])->name('auth.token.destroy');
+        Route::get('me', [MeController::class, 'show'])->name('me');
+
+        Route::apiResource('recipients', RecipientController::class)
+            ->whereUlid('recipient');
+
+        Route::get('payment-providers', [PaymentProviderController::class, 'index'])->name('payment-providers.index');
+
+        Route::apiResource('payment-methods', PaymentMethodController::class)
+            ->parameters(['payment-methods' => 'paymentMethod'])
+            ->whereUlid('paymentMethod');
+
+        Route::apiResource('preview-links', PreviewLinkController::class)
+            ->only(['index', 'store', 'destroy'])
+            ->parameters(['preview-links' => 'previewLink'])
+            ->whereUlid('previewLink');
+
+        Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
+            ->middleware('throttle:receipt-scans')
+            ->name('receipt-scans.store');
+    });
+});

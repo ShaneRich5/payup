@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\AddPaymentMethod;
+use App\Actions\UpdatePaymentMethod;
 use App\Concerns\FormatsPaymentMethods;
 use App\Http\Requests\PaymentMethodRequest;
 use App\Models\PaymentMethod;
@@ -56,18 +58,15 @@ class PaymentMethodController extends Controller
      * Add a payment method. The first one a user adds becomes their default,
      * since a payer needs at least one method to see on a shared bill.
      */
-    public function store(PaymentMethodRequest $request): RedirectResponse
+    public function store(PaymentMethodRequest $request, AddPaymentMethod $addPaymentMethod): RedirectResponse
     {
-        $isFirst = $request->user()->paymentMethods()->doesntExist();
-
-        $method = $request->user()->paymentMethods()->create([
-            ...$request->safe()->only(['provider', 'handle', 'label']),
-            'position' => $request->user()->paymentMethods()->count(),
-        ]);
-
-        if ($isFirst || $request->boolean('is_default')) {
-            $method->markAsDefault();
-        }
+        $addPaymentMethod->handle(
+            $request->user(),
+            $request->provider(),
+            $request->string('handle')->toString(),
+            $request->validated('label'),
+            $request->boolean('is_default'),
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Payment method added.')]);
 
@@ -77,15 +76,17 @@ class PaymentMethodController extends Controller
     /**
      * Update a payment method's details, or promote it to the default.
      */
-    public function update(PaymentMethodRequest $request, PaymentMethod $paymentMethod): RedirectResponse
+    public function update(PaymentMethodRequest $request, PaymentMethod $paymentMethod, UpdatePaymentMethod $updatePaymentMethod): RedirectResponse
     {
         $this->authorizeOwnership($request, $paymentMethod);
 
-        $paymentMethod->update($request->safe()->only(['provider', 'handle', 'label']));
-
-        if ($request->boolean('is_default')) {
-            $paymentMethod->markAsDefault();
-        }
+        $updatePaymentMethod->handle(
+            $paymentMethod,
+            $request->provider(),
+            $request->string('handle')->toString(),
+            $request->validated('label'),
+            $request->boolean('is_default'),
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Payment method updated.')]);
 
