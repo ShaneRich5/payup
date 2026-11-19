@@ -9,12 +9,16 @@ use App\BillModifierStage;
 trait MapsBillInput
 {
     /**
-     * @param  array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>  $items
-     * @return array<int, array{description: string, quantity: int, unit_price_cents: int, total_cents: int}>
+     * `sort_order` comes from the submitted order, as for bill modifiers. Any
+     * submitted item `id` is not an attribute: only UpdateBill reads it, to
+     * match the item up with one already on the bill.
+     *
+     * @param  array<int, array{id?: string|null, description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>  $items
+     * @return array<int, array{description: string, quantity: int, unit_price_cents: int, total_cents: int, sort_order: int}>
      */
     protected function billItemAttributes(array $items): array
     {
-        return array_map(function (array $item): array {
+        return array_map(function (array $item, int $index): array {
             $unitPriceCents = $this->toCents($item['unit_price']);
             $modifiersTotal = array_sum(array_map(
                 fn (array $modifier): int => $this->toCents($modifier['amount']),
@@ -26,8 +30,9 @@ trait MapsBillInput
                 'quantity' => $item['quantity'],
                 'unit_price_cents' => $unitPriceCents,
                 'total_cents' => $unitPriceCents * $item['quantity'] + $modifiersTotal,
+                'sort_order' => $index,
             ];
-        }, $items);
+        }, $items, array_keys($items));
     }
 
     /**

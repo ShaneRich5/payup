@@ -52,6 +52,7 @@ class BillRequest extends FormRequest
             'tax' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
             'tip' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.id' => ['nullable', 'string'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.unit_price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999.99'],
@@ -94,8 +95,10 @@ class BillRequest extends FormRequest
 
     /**
      * The validated payload, narrowed to the shape the bill actions accept.
+     * An item's `id` is passed through unchecked: UpdateBill only honours one
+     * that belongs to the bill being updated, and CreateBill ignores it.
      *
-     * @return array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>, modifiers: array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>}
+     * @return array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{id?: string|null, description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>, modifiers: array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>}
      */
     public function billData(): array
     {
@@ -118,6 +121,7 @@ class BillRequest extends FormRequest
             }
 
             $items[] = [
+                'id' => $this->filled("items.{$index}.id") ? $this->string("items.{$index}.id")->toString() : null,
                 'description' => $this->string("items.{$index}.description")->toString(),
                 'quantity' => $this->integer("items.{$index}.quantity"),
                 'unit_price' => $this->string("items.{$index}.unit_price")->toString(),

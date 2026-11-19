@@ -19,13 +19,14 @@ use Illuminate\Support\Carbon;
  * @property int $quantity
  * @property int $unit_price_cents
  * @property int $total_cents
+ * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Bill $bill
  * @property-read Collection<int, BillItemModifier> $modifiers
  * @property-read Collection<int, BillItemSplit> $splits
  */
-#[Fillable(['description', 'quantity', 'unit_price_cents', 'total_cents'])]
+#[Fillable(['description', 'quantity', 'unit_price_cents', 'total_cents', 'sort_order'])]
 class BillItem extends Model
 {
     /** @use HasFactory<BillItemFactory> */
@@ -79,6 +80,7 @@ class BillItem extends Model
             'quantity' => 'integer',
             'unit_price_cents' => 'integer',
             'total_cents' => 'integer',
+            'sort_order' => 'integer',
         ];
     }
 }

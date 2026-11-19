@@ -181,6 +181,7 @@ class BillController extends Controller
                 'tax' => $this->toDecimal($found->tax_cents),
                 'tip' => $this->toDecimal($found->tip_cents),
                 'items' => $found->items->map(fn (BillItem $item): array => [
+                    'id' => $item->id,
                     'description' => $item->description,
                     'quantity' => (string) $item->quantity,
                     'unit_price' => $this->toDecimal($item->unit_price_cents),
@@ -201,7 +202,8 @@ class BillController extends Controller
     }
 
     /**
-     * Replace a bill's details and items.
+     * Update a bill's details and items, keeping the splits of items that
+     * survive the edit.
      */
     public function update(BillRequest $request, Bill $bill, UpdateBill $updateBill): RedirectResponse
     {
