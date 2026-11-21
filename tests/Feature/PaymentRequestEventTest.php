@@ -28,7 +28,7 @@ function ownedRequest(User $owner, array $attributes = []): PaymentRequest
 }
 
 test('sending a request logs that it was created', function () {
-    $owner = User::factory()->create();
+    $owner = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($owner, 'owner')->create(['subtotal_cents' => 1000, 'total_cents' => 1000]);
     $recipient = Recipient::factory()->for($owner, 'owner')->create();
     $bill->recipients()->attach($recipient);

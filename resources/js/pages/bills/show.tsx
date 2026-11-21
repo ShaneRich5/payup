@@ -7,6 +7,7 @@ import {
     Plus,
     Send,
     UserRound,
+    Wallet,
     X,
 } from 'lucide-react';
 import InputError from '@/components/input-error';
@@ -25,6 +26,7 @@ import { Label } from '@/components/ui/label';
 import { cn, formatMoney } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { edit } from '@/routes/bills';
+import { index as paymentMethodsIndex } from '@/routes/payment-methods';
 import { store as sendPaymentRequests } from '@/routes/bills/payment-requests';
 import {
     destroy as removeRecipient,
@@ -79,6 +81,7 @@ type BillDetail = {
     total_cents: number;
     is_locked: boolean;
     can_send_requests: boolean;
+    owner_has_payment_methods: boolean;
     unassigned_cents: number;
     items: BillItem[];
     modifiers: BillModifier[];
@@ -248,6 +251,31 @@ export default function ShowBill({
                         {formatMoney(bill.total_cents, bill.currency)}
                     </span>
                 </section>
+
+                {bill.can_send_requests &&
+                    !bill.owner_has_payment_methods && (
+                        <div
+                            role="status"
+                            className="bg-warning-soft flex items-start gap-2.5 rounded-lg px-3.5 py-3"
+                        >
+                            <Wallet className="mt-0.5 size-5 shrink-0" />
+                            <span className="flex flex-col gap-0.5">
+                                <span className="text-sm font-bold">
+                                    Add how people pay you first
+                                </span>
+                                <span className="text-muted-foreground text-[13px]">
+                                    Each request links to your payment methods.
+                                    Without one, there&apos;s nothing to tap.{' '}
+                                    <Link
+                                        href={paymentMethodsIndex()}
+                                        className="text-foreground font-semibold underline underline-offset-2"
+                                    >
+                                        Add a payment method
+                                    </Link>
+                                </span>
+                            </span>
+                        </div>
+                    )}
 
                 {bill.is_locked && (
                     <div
@@ -684,7 +712,15 @@ export default function ShowBill({
                         Assign items
                     </Button>
                 )}
-                {bill.can_send_requests ? (
+                {bill.can_send_requests &&
+                !bill.owner_has_payment_methods ? (
+                    <Button asChild size="lg">
+                        <Link href={paymentMethodsIndex()}>
+                            <Wallet />
+                            Add payment method
+                        </Link>
+                    </Button>
+                ) : bill.can_send_requests ? (
                     <Button size="lg" onClick={sendRequests}>
                         <Send />
                         {activeRequests.length === 0

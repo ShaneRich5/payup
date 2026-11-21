@@ -12,6 +12,7 @@ use App\PaymentRequestStatus;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SendPaymentRequests
 {
@@ -40,10 +41,22 @@ class SendPaymentRequests
      * - the owner's own entry, whose share is part of the allocation so the
      *   bill balances, but who isn't going to pay themselves.
      *
+     * A request is only worth sending if the payer can see how to pay, so an
+     * owner with no payment method is stopped here — for every client, web or
+     * API — rather than leaving each payer at a dead end.
+     *
      * @return Collection<int, PaymentRequest>
+     *
+     * @throws ValidationException when the owner has no payment method
      */
     public function handle(Bill $bill): Collection
     {
+        if ($bill->owner->paymentMethods()->doesntExist()) {
+            throw ValidationException::withMessages([
+                'payment_methods' => __('Add a payment method before sending requests, so people can see how to pay you.'),
+            ]);
+        }
+
         return DB::transaction(function () use ($bill): Collection {
             $bill->loadMissing('items.splits', 'recipients');
 

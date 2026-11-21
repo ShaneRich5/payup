@@ -41,12 +41,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::apiResource('payment-methods', PaymentMethodController::class)
             ->parameters(['payment-methods' => 'paymentMethod'])
-            ->whereUlid('paymentMethod');
+            ->whereUlid('paymentMethod')
+            ->middlewareFor(['store', 'update', 'destroy'], 'throttle:owner-writes');
 
         Route::apiResource('preview-links', PreviewLinkController::class)
             ->only(['index', 'store', 'destroy'])
             ->parameters(['preview-links' => 'previewLink'])
-            ->whereUlid('previewLink');
+            ->whereUlid('previewLink')
+            ->middlewareFor(['store', 'destroy'], 'throttle:owner-writes');
 
         Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
             ->middleware('throttle:receipt-scans')
@@ -94,9 +96,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::middleware('auth:sanctum')->prefix('payment-requests')->name('payment-requests.')->group(function () {
         Route::get('/', [PaymentRequestController::class, 'index'])->name('index');
         Route::get('{paymentRequest}', [PaymentRequestController::class, 'show'])->whereUlid('paymentRequest')->name('show');
-        Route::post('{paymentRequest}/mark-paid', [PaymentRequestController::class, 'markPaid'])->whereUlid('paymentRequest')->name('mark-paid');
-        Route::post('{paymentRequest}/dismiss-report', [PaymentRequestController::class, 'dismissReport'])->whereUlid('paymentRequest')->name('dismiss-report');
-        Route::post('{paymentRequest}/remind', [PaymentRequestController::class, 'remind'])->whereUlid('paymentRequest')->name('remind');
-        Route::post('{paymentRequest}/cancel', [PaymentRequestController::class, 'cancel'])->whereUlid('paymentRequest')->name('cancel');
+        Route::post('{paymentRequest}/mark-paid', [PaymentRequestController::class, 'markPaid'])->whereUlid('paymentRequest')->middleware('throttle:payment-requests')->name('mark-paid');
+        Route::post('{paymentRequest}/dismiss-report', [PaymentRequestController::class, 'dismissReport'])->whereUlid('paymentRequest')->middleware('throttle:payment-requests')->name('dismiss-report');
+        Route::post('{paymentRequest}/remind', [PaymentRequestController::class, 'remind'])->whereUlid('paymentRequest')->middleware('throttle:payment-requests')->name('remind');
+        Route::post('{paymentRequest}/cancel', [PaymentRequestController::class, 'cancel'])->whereUlid('paymentRequest')->middleware('throttle:payment-requests')->name('cancel');
     });
 });
