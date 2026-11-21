@@ -1,6 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthTokenController;
+use App\Http\Controllers\Api\V1\BillController;
+use App\Http\Controllers\Api\V1\BillItemSplitController;
+use App\Http\Controllers\Api\V1\BillPaymentRequestController;
+use App\Http\Controllers\Api\V1\BillRecipientController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\PaymentProviderController;
@@ -47,6 +51,43 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
             ->middleware('throttle:receipt-scans')
             ->name('receipt-scans.store');
+
+        /*
+        | Bills (phase 2, #73): the bill itself, who is on it, how each item is
+        | split, and sending its payment requests. Every write that changes
+        | what someone owes goes through BillPolicy::update.
+        */
+        Route::apiResource('bills', BillController::class)
+            ->only(['index', 'store', 'show', 'update'])
+            ->whereUlid('bill');
+
+        Route::post('bills/{bill}/recipients', [BillRecipientController::class, 'store'])
+            ->whereUlid('bill')
+            ->name('bills.recipients.store');
+
+        Route::post('bills/{bill}/recipients/me', [BillRecipientController::class, 'storeSelf'])
+            ->whereUlid('bill')
+            ->name('bills.recipients.store-self');
+
+        Route::delete('bills/{bill}/recipients/{recipient}', [BillRecipientController::class, 'destroy'])
+            ->whereUlid(['bill', 'recipient'])
+            ->name('bills.recipients.destroy');
+
+        Route::put('bills/{bill}/items/{item}/split', [BillItemSplitController::class, 'update'])
+            ->whereUlid(['bill', 'item'])
+            ->name('bills.items.split.update');
+
+        Route::delete('bills/{bill}/items/{item}/split', [BillItemSplitController::class, 'destroy'])
+            ->whereUlid(['bill', 'item'])
+            ->name('bills.items.split.destroy');
+
+        Route::get('bills/{bill}/payment-requests', [BillPaymentRequestController::class, 'index'])
+            ->whereUlid('bill')
+            ->name('bills.payment-requests.index');
+
+        Route::post('bills/{bill}/payment-requests', [BillPaymentRequestController::class, 'store'])
+            ->whereUlid('bill')
+            ->name('bills.payment-requests.store');
     });
 
     // Payment requests after they're sent. Sending lives with the bill endpoints.
