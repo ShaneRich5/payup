@@ -3,22 +3,91 @@
 namespace App\Http\Controllers;
 
 use App\Actions\BuildPaymentRequestBreakdown;
+use App\Actions\CancelPaymentRequest;
+use App\Actions\DismissPaymentReport;
+use App\Actions\MarkPaymentRequestPaid;
+use App\Actions\RecordPaymentRequestView;
+use App\Actions\ReportPaymentRequestPaid;
+use App\Actions\SendPaymentRequestReminder;
 use App\Actions\SendPaymentRequests;
 use App\Concerns\FormatsPaymentMethods;
+use App\Concerns\FormatsPaymentRequests;
+use App\Http\Requests\MarkPaymentRequestPaidRequest;
 use App\Models\Bill;
+use App\Models\PaymentMethod;
 use App\Models\PaymentRequest;
+use App\Models\Recipient;
+use App\Models\User;
 use App\PaymentProvider;
+use App\PaymentRequestReminderChannel;
 use App\PaymentRequestStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PaymentRequestController extends Controller
 {
-    use FormatsPaymentMethods;
+    use FormatsPaymentMethods, FormatsPaymentRequests;
+
+    /**
+     * Every request the owner has sent, across all their bills, newest first.
+     *
+     * Totals are per status, never per person: filtering by someone and
+     * adding up what they owe across bills would be the running balance
+     * Payup deliberately doesn't keep (docs/decisions.md), so totals are
+     * left out whenever a person filter is applied.
+     */
+    public function index(Request $request): Response
+    {
+        $validated = $request->validate([
+            'filter' => ['nullable', Rule::in(['outstanding', 'settled', 'all'])],
+            'recipient' => ['nullable', 'ulid'],
+        ]);
+
+        $filter = $validated['filter'] ?? 'outstanding';
+        $recipientId = $validated['recipient'] ?? null;
+        $owner = $request->user();
+
+        $requests = PaymentRequest::query()
+            ->whereBelongsTo($owner, 'owner')
+            ->when($filter === 'outstanding', fn (Builder $query) => $query->whereIn('status', PaymentRequestStatus::outstanding()))
+            ->when($filter === 'settled', fn (Builder $query) => $query->whereNotIn('status', PaymentRequestStatus::outstanding()))
+            ->when($recipientId, fn (Builder $query) => $query->where('recipient_id', $recipientId))
+            ->with('bill', 'recipient', 'events', 'payments', 'reminders')
+            ->latest('sent_at')
+            ->orderByDesc('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        return Inertia::render('payment-requests/index', [
+            'filter' => $filter,
+            'recipientId' => $recipientId,
+            'requests' => $requests->through(fn (PaymentRequest $paymentRequest): array => [
+                ...$this->ownerPaymentRequestPayload($paymentRequest),
+                'currency' => $paymentRequest->currency,
+                'bill' => [
+                    'id' => $paymentRequest->bill->id,
+                    'title' => $paymentRequest->bill->title,
+                    'occurred_on' => $paymentRequest->bill->occurred_on->toDateString(),
+                ],
+            ]),
+            'people' => $owner->recipients()
+                ->whereHas('paymentRequests')
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (Recipient $recipient): array => ['id' => $recipient->id, 'name' => $recipient->name]),
+            'totals' => $recipientId === null ? $this->statusTotals($owner) : null,
+            'providers' => collect(PaymentProvider::cases())->map(fn (PaymentProvider $provider): array => [
+                'value' => $provider->value,
+                'label' => $provider->label(),
+            ]),
+        ]);
+    }
 
     /**
      * Generate a request for every recipient on the bill who has items and no
@@ -46,21 +115,16 @@ class PaymentRequestController extends Controller
      * said they paid. This is bookkeeping, not payment processing — see
      * docs/decisions.md.
      */
-    public function markPaid(Request $request, PaymentRequest $paymentRequest): RedirectResponse
+    public function markPaid(MarkPaymentRequestPaidRequest $request, PaymentRequest $paymentRequest, MarkPaymentRequestPaid $markPaymentRequestPaid): RedirectResponse
     {
         $this->authorizeOwnership($request, $paymentRequest);
 
-        $request->validate([
-            'payment_method' => ['nullable', Rule::enum(PaymentProvider::class)],
+        $markPaymentRequestPaid->handle($paymentRequest, $request->paymentMethod(), $request->amountCents());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $paymentRequest->status === PaymentRequestStatus::Paid ? __('Marked as paid.') : __('Payment recorded.'),
         ]);
-
-        $method = $request->filled('payment_method')
-            ? PaymentProvider::from($request->string('payment_method')->toString())
-            : null;
-
-        $paymentRequest->markPaid($method);
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Marked as paid.')]);
 
         return back();
     }
@@ -69,11 +133,17 @@ class PaymentRequestController extends Controller
      * Call off a request. The row stays, marked cancelled, rather than being
      * deleted — a bill's history should still show it existed.
      */
-    public function cancel(Request $request, PaymentRequest $paymentRequest): RedirectResponse
+    public function cancel(Request $request, PaymentRequest $paymentRequest, CancelPaymentRequest $cancelPaymentRequest): RedirectResponse
     {
         $this->authorizeOwnership($request, $paymentRequest);
 
-        $paymentRequest->cancel();
+        try {
+            $cancelPaymentRequest->handle($paymentRequest);
+        } catch (ValidationException $exception) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => collect($exception->errors())->flatten()->first()]);
+
+            return back();
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Request cancelled.')]);
 
@@ -81,27 +151,128 @@ class PaymentRequestController extends Controller
     }
 
     /**
+     * Nudge the payer: email them their link, or record that the owner copied
+     * a reminder to send themselves.
+     */
+    public function remind(Request $request, PaymentRequest $paymentRequest, SendPaymentRequestReminder $sendPaymentRequestReminder): RedirectResponse
+    {
+        $this->authorizeOwnership($request, $paymentRequest);
+
+        $validated = $request->validate([
+            'channel' => ['required', Rule::in([PaymentRequestReminderChannel::Email->value, PaymentRequestReminderChannel::Manual->value])],
+        ]);
+
+        $channel = PaymentRequestReminderChannel::from($validated['channel']);
+
+        try {
+            $sendPaymentRequestReminder->handle($paymentRequest, $channel);
+        } catch (ValidationException $exception) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => collect($exception->errors())->flatten()->first()]);
+
+            return back();
+        }
+
+        if ($channel === PaymentRequestReminderChannel::Email) {
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('Reminder emailed to :name.', ['name' => $paymentRequest->recipient->name])]);
+        }
+
+        return back();
+    }
+
+    /**
+     * The owner hasn't received what the payer said they sent.
+     */
+    public function dismissReport(Request $request, PaymentRequest $paymentRequest, DismissPaymentReport $dismissPaymentReport): RedirectResponse
+    {
+        $this->authorizeOwnership($request, $paymentRequest);
+
+        $dismissPaymentReport->handle($paymentRequest);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Marked as not paid yet.')]);
+
+        return back();
+    }
+
+    /**
+     * The payer says they've paid. Public, like the page it's on: the link is
+     * the only protection, which is why this can never mark a request paid on
+     * its own — see ReportPaymentRequestPaid.
+     */
+    public function reportPaid(Request $request, string $token, ReportPaymentRequestPaid $reportPaymentRequestPaid): RedirectResponse
+    {
+        $paymentRequest = PaymentRequest::where('token', $token)->with('owner.paymentMethods')->firstOrFail();
+
+        $acceptedProviders = $paymentRequest->owner->paymentMethods
+            ->map(fn (PaymentMethod $method): string => $method->provider->value)
+            ->unique()
+            ->values()
+            ->all();
+
+        $request->validate([
+            'payment_method' => ['nullable', Rule::enum(PaymentProvider::class), Rule::in($acceptedProviders)],
+        ]);
+
+        $method = $request->filled('payment_method')
+            ? PaymentProvider::from($request->string('payment_method')->toString())
+            : null;
+
+        $reportPaymentRequestPaid->handle($paymentRequest, $method, $request->ip(), $request->userAgent());
+
+        return back();
+    }
+
+    /**
      * The public page. No auth — opened by whoever the link was sent to.
      */
-    public function show(string $token, BuildPaymentRequestBreakdown $buildBreakdown): Response
+    public function show(Request $request, string $token, RecordPaymentRequestView $recordPaymentRequestView, BuildPaymentRequestBreakdown $buildBreakdown): Response
     {
         $paymentRequest = PaymentRequest::where('token', $token)
             ->with('bill', 'owner')
             ->firstOrFail();
 
-        $paymentRequest->markViewed();
+        $recordPaymentRequestView->handle($paymentRequest, $request->ip(), $request->userAgent());
 
         return Inertia::render('payment-requests/show', [
+            'token' => $paymentRequest->token,
             'billTitle' => $paymentRequest->bill->title,
             'ownerName' => $paymentRequest->owner->name,
             'amountCents' => $paymentRequest->amount_cents,
+            'paidCents' => $paymentRequest->paidCents(),
             'currency' => $paymentRequest->currency,
             'status' => $paymentRequest->status->value,
+            'reportedPaymentMethod' => $paymentRequest->reported_payment_method?->label(),
             'paymentMethods' => $this->paymentMethodPayload($paymentRequest->owner),
             'breakdown' => $paymentRequest->status === PaymentRequestStatus::Cancelled
                 ? null
                 : $buildBreakdown->handle($paymentRequest),
         ]);
+    }
+
+    /**
+     * How many of the owner's requests sit in each status, and the money
+     * still out versus received — across everyone, never broken down by
+     * person.
+     *
+     * @return array{outstanding_count: int, outstanding_cents: int, received_cents: int, by_status: array<string, int>}
+     */
+    private function statusTotals(User $owner): array
+    {
+        $requests = PaymentRequest::query()
+            ->whereBelongsTo($owner, 'owner')
+            ->where('status', '!=', PaymentRequestStatus::Cancelled)
+            ->withSum('payments', 'amount_cents')
+            ->get(['id', 'status', 'amount_cents']);
+
+        $outstanding = $requests->filter(fn (PaymentRequest $paymentRequest): bool => $paymentRequest->status->isOutstanding());
+
+        return [
+            'outstanding_count' => $outstanding->count(),
+            'outstanding_cents' => (int) $outstanding->sum(fn (PaymentRequest $paymentRequest): int => $paymentRequest->amount_cents - (int) $paymentRequest->getAttribute('payments_sum_amount_cents')),
+            'received_cents' => (int) $requests->sum(fn (PaymentRequest $paymentRequest): int => $paymentRequest->status === PaymentRequestStatus::Paid
+                ? $paymentRequest->amount_cents
+                : (int) $paymentRequest->getAttribute('payments_sum_amount_cents')),
+            'by_status' => $requests->countBy(fn (PaymentRequest $paymentRequest): string => $paymentRequest->status->value)->all(),
+        ];
     }
 
     /**

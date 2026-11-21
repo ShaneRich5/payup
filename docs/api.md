@@ -52,6 +52,12 @@ await SecureStore.setItemAsync('payup.token', body.token);
 | DELETE | `/bills/{id}/items/{itemId}/split` | token | Unassign the item, putting its cost back on the owner → the bill |
 | GET | `/bills/{id}/payment-requests` | token | Every request on the bill, cancelled ones included, each with its share `url` and `breakdown` |
 | POST | `/bills/{id}/payment-requests` | token | Send requests to everyone with items and no live request. `201` with the new ones, or `200` and `[]` when there's nobody left to ask. Allowed on a locked bill |
+| GET | `/payment-requests` | token | Your requests across bills, newest first, 25 a page. `filter`: `outstanding` (default), `settled`, `all`; `recipient`: a recipient id. No per-person totals |
+| GET | `/payment-requests/{id}` | token | One request with `payments`, `events` (activity log) and, while outstanding, `reminder` (`email_available_at`, ready-made `message`) |
+| POST | `/payment-requests/{id}/mark-paid` | token | `amount?` (dollars; omit to settle what's still owed), `payment_method?`. Part payments make it `partially_paid`; overpaying is a 422 on `amount`. Also how a payer's "I've paid" is confirmed |
+| POST | `/payment-requests/{id}/dismiss-report` | token | The payer said they paid but it didn't arrive: back to `sent` / `viewed` / `partially_paid` |
+| POST | `/payment-requests/{id}/remind` | token | `channel`: `email` (needs an email on the recipient; once a day per request, else 422 on `reminder`) or `manual` (the app shared `reminder.message` itself) |
+| POST | `/payment-requests/{id}/cancel` | token | Keeps the row as history; the next send reissues. A 422 on `payment_request` if money is already recorded against it |
 
 Another user's resource returns `404`, never `403`, so the API doesn't reveal that it exists.
 
@@ -131,12 +137,4 @@ PUT /api/v1/bills/{id}/items/{itemId}/split
 
 ## Still to come
 
-These parts of a request's lifecycle are still to come ([#73](https://github.com/ShaneRich5/payup/issues/73)):
-
-- marking a request paid, cancelling it, and reissuing it;
-- the payer's "I've paid" ([#67](https://github.com/ShaneRich5/payup/issues/67));
-- partial payments ([#71](https://github.com/ShaneRich5/payup/issues/71));
-- reminders ([#70](https://github.com/ShaneRich5/payup/issues/70));
-- a list of requests across bills ([#72](https://github.com/ShaneRich5/payup/issues/72)).
-
-Bills can't be deleted on the web yet either, so there's no `DELETE /bills/{id}`.
+Bills can't be deleted on the web yet, so there's no `DELETE /bills/{id}`.
