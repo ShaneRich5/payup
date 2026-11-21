@@ -132,6 +132,26 @@ At phone width there's no room for a logo, three nav links, and an avatar in one
 **Payment providers are a closed enum; a user's first payment method becomes their default automatically.**
 `PaymentProvider` is a backed PHP enum (Venmo, PayPal.me, Cash App, Zelle, Other) rather than a free string, so an unrecognized provider is a validation error instead of silent junk in the column — the tradeoff is a code change to add a new provider, which is rare and cheap compared to the app not knowing what "Zele" (typo) means. The first payment method a user adds is marked default without being asked, because a brand-new account with zero payment methods and no default serves no one once they share a bill. `PaymentMethod::markAsDefault()` demotes the previous default inside a transaction. Deleting the current default does not auto-promote another — an explicit choice is better than the app guessing.
 
+**A request's link publishes payment methods only while there is something to pay.**
+`/pay/{token}` sends the owner's methods for a request that is sent, viewed (or, later, partly paid). Once it is paid or cancelled, the page still loads and shows its status, but the methods are left out. The link is the only thing protecting the page, and a settled ask has no reason to keep advertising someone's handles. See [#11](https://github.com/ShaneRich5/payup/issues/11).
+
+**Sending requests needs a payment method.**
+`SendPaymentRequests` refuses, with a validation error on `payment_methods`, while the owner has none. It sits in the action rather than the controller so the web and the API both enforce it. Without it, every payer would open a link with nothing to tap. See [#68](https://github.com/ShaneRich5/payup/issues/68).
+
+**Abuse limits are named rate limiters, per user for writes and per IP for public links.**
+Defined in `AppServiceProvider::configureRateLimiting()` ([#13](https://github.com/ShaneRich5/payup/issues/13)):
+
+| Limiter | Covers | Limit |
+| --- | --- | --- |
+| `public-links` | `/pay/{token}`, `/preview/{token}` | 60 a minute per IP overall, plus 15 misses (404s) a minute per IP |
+| `owner-writes` | payment-method and preview-link writes, web and API | 30 a minute per user |
+| `payment-requests` | send, mark paid, cancel, remind, dismiss a report, web and API | 30 a minute per user |
+| `payment-request-reports` | the payer's "I've paid" on `/pay/{token}` | 5 a minute per IP and link |
+| `receipt-scans` | OCR, web and API | 10 a minute per user |
+| `api-token`, `api-register` | API sign-in and sign-up | 5 a minute |
+
+The overall public allowance is generous because a whole table may open the same link from one restaurant's wifi. The 404 budget is what stops token guessing: once an IP spends it, that IP is shut out of every link until the minute resets.
+
 **A payment method's owner is checked in the controller, not the route.**
 `PaymentMethodController` uses implicit route model binding (any user's `PaymentMethod` resolves), then asserts `$paymentMethod->user_id === $request->user()->id` before acting, aborting with 404 rather than 403 — consistent with how a bill's ownership is checked elsewhere in this app. `Bill` has since moved to a `BillPolicy` (see below); payment methods, recipients and payment requests still check ownership in their controllers and should move to policies the same way.
 

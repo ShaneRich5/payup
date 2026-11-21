@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Actions\AddOwnerToBill;
+use App\Actions\AddRecipientToBill;
+use App\Actions\RemoveRecipientFromBill;
 use App\Http\Requests\BillRecipientRequest;
 use App\Models\Bill;
-use App\Models\BillItemSplit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -17,17 +18,9 @@ class BillRecipientController extends Controller
      * name is already known. Typing your own saved name puts you on it, the
      * same as "Add me".
      */
-    public function store(BillRecipientRequest $request, Bill $bill): RedirectResponse
+    public function store(BillRecipientRequest $request, Bill $bill, AddRecipientToBill $addRecipientToBill): RedirectResponse
     {
-        $recipient = $request->user()->recipients()->firstOrCreate(
-            ['name' => $request->string('name')->toString()],
-            [
-                'email' => $request->string('email')->toString() ?: null,
-                'phone' => $request->string('phone')->toString() ?: null,
-            ],
-        );
-
-        $bill->recipients()->attach($recipient);
+        $addRecipientToBill->handle($bill, $request->recipientDetails());
 
         return back();
     }
@@ -53,16 +46,11 @@ class BillRecipientController extends Controller
      * strand that cost, since nobody's share would include it any more and it
      * would quietly drop out of every request generated afterwards.
      */
-    public function destroy(Bill $bill, string $recipient): RedirectResponse
+    public function destroy(Bill $bill, string $recipient, RemoveRecipientFromBill $removeRecipientFromBill): RedirectResponse
     {
         Gate::authorize('update', $bill);
 
-        $bill->recipients()->findOrFail($recipient);
-        $bill->recipients()->detach($recipient);
-
-        BillItemSplit::whereIn('bill_item_id', $bill->items()->select('id'))
-            ->where('recipient_id', $recipient)
-            ->delete();
+        $removeRecipientFromBill->handle($bill, $bill->recipients()->findOrFail($recipient));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Removed from this bill.')]);
 

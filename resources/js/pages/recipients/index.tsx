@@ -49,9 +49,15 @@ export default function RecipientsIndex({
                         ))}
                     </ul>
                 ) : (
-                    <p className="text-muted-foreground border-input rounded-xl border border-dashed px-4 py-6 text-center text-sm">
-                        Nobody yet. Add someone below, or from a bill.
-                    </p>
+                    <div className="border-input flex flex-col items-center gap-1 rounded-xl border border-dashed px-6 py-8 text-center">
+                        <p className="font-bold">
+                            Add the people you split with
+                        </p>
+                        <p className="text-muted-foreground text-sm">
+                            Save them once and pick them on every bill. You can
+                            also add people from a bill.
+                        </p>
+                    </div>
                 )}
 
                 <span className="text-muted-foreground -mb-2 text-[13px] font-bold">
