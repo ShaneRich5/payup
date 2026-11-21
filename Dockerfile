@@ -1,15 +1,34 @@
-# Build stage
-FROM node:24-alpine AS frontend-builder
+# Production image: FrankenPHP serving Laravel on $PORT (Render sets it).
+
+FROM dunglas/frankenphp:1-php8.5-alpine AS base
 
 WORKDIR /app
 
+RUN install-php-extensions pdo_pgsql pdo_sqlite intl opcache
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# Build stage: Wayfinder's Vite plugin runs `php artisan wayfinder:generate`,
+# so the frontend has to build where PHP and vendor/ are available.
+FROM base AS build
+
+RUN apk add --no-cache libstdc++ libgcc
+COPY --from=node:24-alpine /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24-alpine /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader
+
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN HUSKY=0 npm ci
 
-COPY resources ./resources
-COPY vite.config.ts tsconfig.json postcss.config.js ./
+COPY . .
+RUN composer dump-autoload --optimize --no-dev
 
-# Vite inlines VITE_* at build time, so browser error reporting needs these as build args
+# Vite inlines VITE_* at build time, so browser error reporting needs these as
+# build args. Render passes a service's environment variables in as build args.
 ARG VITE_SENTRY_DSN=""
 ARG VITE_SENTRY_ENVIRONMENT="production"
 ARG VITE_SENTRY_RELEASE=""
@@ -21,44 +40,22 @@ ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN \
 
 RUN npm run build
 
-# PHP stage
-FROM php:8.5-fpm-alpine
-
-WORKDIR /app
-
-# Install system dependencies
-RUN apk add --no-cache \
-    curl \
-    git \
-    zip \
-    unzip \
-    sqlite \
-    libpq \
-    && apk add --no-cache --virtual .build-deps postgresql-dev \
-    && docker-php-ext-install pdo pdo_sqlite pdo_pgsql \
-    && apk del .build-deps
-
-# Install Composer
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-
-# Copy application files
-COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-interaction --prefer-dist
+# Runtime stage: app source plus the built vendor/ and assets, without Node.
+FROM base
 
 COPY . .
+COPY --from=build /app/vendor ./vendor
+COPY --from=build /app/bootstrap/cache ./bootstrap/cache
+COPY --from=build /app/public/build ./public/build
 
-# Copy built frontend assets
-COPY --from=frontend-builder /app/public/build ./public/build
-
-# Set proper permissions
-RUN chown -R www-data:www-data /app/storage /app/bootstrap/cache
-
-# Expose port
+ENV PORT=8000 \
+    RUN_MIGRATIONS=true
 EXPOSE 8000
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD curl -f http://localhost:8000/up || exit 1
+    CMD wget -qO- "http://127.0.0.1:${PORT}/up" > /dev/null || exit 1
 
-# Run application
-CMD ["php", "-S", "0.0.0.0:8000", "-t", "public"]
+# Config is cached at start, not build, because env vars only exist at runtime.
+# Migrations run here because Render's pre-deploy command needs a paid plan;
+# set RUN_MIGRATIONS=false once there is more than one instance.
+CMD ["sh", "-c", "php artisan optimize && if [ \"$RUN_MIGRATIONS\" = true ]; then php artisan migrate --force; fi && exec frankenphp php-server --root public --listen \":${PORT}\""]
