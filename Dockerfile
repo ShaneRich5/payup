@@ -6,6 +6,14 @@ WORKDIR /app
 
 RUN install-php-extensions pdo_pgsql pdo_sqlite intl opcache
 
+# The image gives the binary cap_net_bind_service so it can bind :80/:443.
+# Hosts that don't grant that capability (Render) then refuse to exec it at
+# all ("Operation not permitted", exit 126). It listens on $PORT, above 1024,
+# so it doesn't need the capability.
+RUN apk add --no-cache --virtual .setcap libcap-utils \
+    && setcap -r /usr/local/bin/frankenphp \
+    && apk del .setcap
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Build stage: Wayfinder's Vite plugin runs `php artisan wayfinder:generate`,
