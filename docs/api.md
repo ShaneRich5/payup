@@ -44,6 +44,12 @@ await SecureStore.setItemAsync('payup.token', body.token);
 | DELETE | `/preview-links/{id}` | token | Revoke. The public page returns 404 from then on |
 | POST | `/receipt-scans` | token | Multipart `receipt` image (10 MB max) → suggested items, tax, tip, plus `receipt_upload_id`. The photo is kept for a day; pass `receipt_upload_id` when creating the bill (phase 2) to keep it with the bill. Throttled to 10/min per user, shared with the web scan |
 | POST | `/receipt-scans/{receipt_upload_id}/rescan` | token | Read an uploaded photo again without re-sending it. Same response and throttle |
+| GET | `/payment-requests` | token | Your requests across bills, newest first, 25 a page. `filter`: `outstanding` (default), `settled`, `all`; `recipient`: a recipient id. No per-person totals |
+| GET | `/payment-requests/{id}` | token | One request with `payments`, `events` (activity log) and, while outstanding, `reminder` (`email_available_at`, ready-made `message`) |
+| POST | `/payment-requests/{id}/mark-paid` | token | `amount?` (dollars; omit to settle what's still owed), `payment_method?`. Part payments make it `partially_paid`; overpaying is a 422 on `amount`. Also how a payer's "I've paid" is confirmed |
+| POST | `/payment-requests/{id}/dismiss-report` | token | The payer said they paid but it didn't arrive: back to `sent` / `viewed` / `partially_paid` |
+| POST | `/payment-requests/{id}/remind` | token | `channel`: `email` (needs an email on the recipient; once a day per request, else 422 on `reminder`) or `manual` (the app shared `reminder.message` itself) |
+| POST | `/payment-requests/{id}/cancel` | token | Keeps the row as history; the next send reissues. A 422 on `payment_request` if money is already recorded against it |
 
 Another user's resource returns `404`, never `403`, so the API doesn't reveal that it exists.
 
@@ -66,4 +72,4 @@ Another user's resource returns `404`, never `403`, so the API doesn't reveal th
 
 ## Phase 2
 
-Bills, items, splits and payment requests are still to come. They wait on the bill-lock branch (`feat/bill-lock-and-flexible-splits`), which changes who may edit a bill, how splits are entered, and how requests are sent and reissued. They'll call the same actions as the web: `CreateBill`, `UpdateBill`, the split actions, `SendPaymentRequests`, and `BillPolicy` for authorization.
+Bills, items, splits and sending payment requests are still to come ([#73](https://github.com/ShaneRich5/payup/issues/73)); everything that happens to a request after it's sent is above. They wait on the bill-lock branch (`feat/bill-lock-and-flexible-splits`), which changes who may edit a bill, how splits are entered, and how requests are sent and reissued. They'll call the same actions as the web: `CreateBill`, `UpdateBill`, the split actions, `SendPaymentRequests`, and `BillPolicy` for authorization.

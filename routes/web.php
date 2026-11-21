@@ -19,6 +19,9 @@ Route::inertia('/', 'welcome')->name('home');
 // Public: no auth, opened by whoever was sent the link.
 Route::get('preview/{token}', [PreviewLinkController::class, 'show'])->name('preview.show');
 Route::get('pay/{token}', [PaymentRequestController::class, 'show'])->name('payment-requests.show');
+Route::post('pay/{token}/report-paid', [PaymentRequestController::class, 'reportPaid'])
+    ->middleware('throttle:payment-request-reports')
+    ->name('payment-requests.report-paid');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [BillController::class, 'index'])->name('dashboard');
@@ -110,6 +113,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereUlid('previewLink')
         ->name('preview-links.destroy');
 
+    Route::get('payment-requests', [PaymentRequestController::class, 'index'])->name('payment-requests.index');
+
     Route::post('payment-requests/{paymentRequest}/mark-paid', [PaymentRequestController::class, 'markPaid'])
         ->whereUlid('paymentRequest')
         ->name('payment-requests.mark-paid');
@@ -117,6 +122,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('payment-requests/{paymentRequest}/cancel', [PaymentRequestController::class, 'cancel'])
         ->whereUlid('paymentRequest')
         ->name('payment-requests.cancel');
+
+    Route::post('payment-requests/{paymentRequest}/remind', [PaymentRequestController::class, 'remind'])
+        ->whereUlid('paymentRequest')
+        ->name('payment-requests.remind');
+
+    Route::post('payment-requests/{paymentRequest}/dismiss-report', [PaymentRequestController::class, 'dismissReport'])
+        ->whereUlid('paymentRequest')
+        ->name('payment-requests.dismiss-report');
 });
 
 require __DIR__.'/settings.php';

@@ -26,8 +26,9 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 | Let one person cover tax and tip | **Not built** — backlog, [#28](https://github.com/ShaneRich5/payup/issues/28). Tax, tip and fees are spread in proportion to each person's items |
 | Cap what someone pays when they are short | **Not built** — [#51](https://github.com/ShaneRich5/payup/issues/51) |
 | Ask each person for exactly their share | Built — `POST /bills/{bill}/payment-requests` |
-| Tell them, without leaving the app | **Not built** — no notification channel ([#19](https://github.com/ShaneRich5/payup/issues/19)). Copy each link and paste it yourself |
-| See who has paid | Built — request statuses, updated by hand via `mark-paid` |
+| Tell them, without leaving the app | **Partial** — the first link is still copied by hand; after that, **Email reminder** (if the person has an email, once a day) or **Copy a reminder** for the chat ([#70](https://github.com/ShaneRich5/payup/issues/70)) |
+| See who has paid | Built — request statuses and each request's activity log, on the bill and across bills at `/payment-requests`; part payments recorded with an amount ([#71](https://github.com/ShaneRich5/payup/issues/71)) |
+| Be nudged about what's still out | Built — a weekly email of requests waiting more than three days, opt-out under Settings › Notifications |
 | Fix a bill after sending | Built — the bill is locked while requests are out; cancel them, edit, and send again to reissue |
 | Trust the arithmetic | Built — see [`split-math.md`](split-math.md); every send allocates the whole bill, so a later send never charges tax, tip and fees twice ([#48](https://github.com/ShaneRich5/payup/issues/48)) |
 
@@ -38,7 +39,7 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 | See what I owe without making an account | Built — `/pay/{token}`, public and unauthenticated |
 | See what I am paying *for* | **Thin** — the page shows the bill's title and total, never the items behind it. The commonest question a payer has is the one the screen does not answer |
 | Pay with an app I actually have | Built — every method the organizer accepts, each a deep link with the amount and note pre-filled |
-| Know the organizer got it | **Partial** — the page only says "paid" after the organizer marks it themselves |
+| Know the organizer got it | Built — **I've paid** on the page tells the organizer, and the page then says it's waiting for them to confirm ([#67](https://github.com/ShaneRich5/payup/issues/67)); part payments show as "$20.00 of $33.54 received" |
 
 ## Journey 1 — First run
 
@@ -57,7 +58,7 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 4. **Send** — back on `/bills/{bill}`. One request per person who has something assigned, except the organizer. Each amount is their assigned items plus a proportional share of tax, tip and fees, frozen at that moment. From here the bill is locked until every request is cancelled.
 5. **Deliver** — copy each link and paste it into the group chat. Payup does not send anything.
 6. **They pay** — the payer opens `/pay/{token}`, which flips the request to Viewed, and taps a method. Their payment app opens with the amount and note filled in. The money moves outside Payup.
-7. **Close it out** — the organizer marks the request paid, optionally recording which method was used.
+7. **Close it out** — the payer taps **I've paid**, and the organizer confirms it; or the organizer marks the request paid themselves, optionally with the method, or records a part payment. Unpaid requests can be chased from the bill or `/payment-requests` with a reminder.
 
 **Where this loop breaks today:** delivery is manual (step 5); and editing a bill after assigning clears the splits, because items are replaced rather than matched by id — which now also means correcting a bill after sending is cancel, edit, re-assign, resend.
 
@@ -69,7 +70,7 @@ A payer arrives with no context, from a chat thread, on a phone, probably still 
 2. Who is this for? — answered by name and initials.
 3. What is it for? — only the bill's title. Their share of the items, and of tax and tip, is known by the server but never shown.
 4. Can I pay the way I normally do? — answered, with the default method first.
-5. Am I done? — not really; nothing confirms receipt until the organizer marks it.
+5. Am I done? — they can say so with **I've paid**; the page then reads "waiting for the organizer to confirm" until it's marked paid.
 
 Questions 3 and 5 are where this screen loses trust, and both are design problems more than engineering ones.
 
@@ -79,7 +80,9 @@ Questions 3 and 5 are where this screen loses trust, and both are design problem
 
 ## Journey 5 — Chasing and closing out
 
-`Sent → Viewed → Paid`, or `Cancelled`. A cancelled request keeps its row so the bill's history stays honest, and the next send reissues it with a fresh link. `PartiallyPaid` exists in `PaymentRequestStatus` but nothing sets it today. Requests never expire. There are no reminders yet — reminders for both the payer and the organizer are the follow-up ([#19](https://github.com/ShaneRich5/payup/issues/19)) — and no activity history beyond the timestamps on the request itself.
+`Sent → Viewed → Says they paid → Partially paid / Paid`, or `Cancelled`. A cancelled request keeps its row so the bill's history stays honest, and the next send reissues it with a fresh link; one with money recorded against it can't be cancelled. Requests never expire.
+
+`/payment-requests` is the chasing screen: every request across bills, outstanding by default, filterable by person, with totals still out and received across everyone (never per person). Each request carries an activity log — sent, opened, said they paid, payments, reminders — visible to the organizer only. Reminders go by email when the person has an address (once a day at most) or as a copied message otherwise, and the organizer gets a weekly digest of anything waiting more than three days.
 
 ## What this means for the redesign
 

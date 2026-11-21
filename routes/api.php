@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthTokenController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\PaymentProviderController;
+use App\Http\Controllers\Api\V1\PaymentRequestController;
 use App\Http\Controllers\Api\V1\PreviewLinkController;
 use App\Http\Controllers\Api\V1\ReceiptScanController;
 use App\Http\Controllers\Api\V1\RecipientController;
@@ -51,5 +52,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->whereUlid('receiptUpload')
             ->middleware('throttle:receipt-scans')
             ->name('receipt-scans.rescan');
+    });
+
+    // Payment requests after they're sent. Sending lives with the bill endpoints.
+    Route::middleware('auth:sanctum')->prefix('payment-requests')->name('payment-requests.')->group(function () {
+        Route::get('/', [PaymentRequestController::class, 'index'])->name('index');
+        Route::get('{paymentRequest}', [PaymentRequestController::class, 'show'])->whereUlid('paymentRequest')->name('show');
+        Route::post('{paymentRequest}/mark-paid', [PaymentRequestController::class, 'markPaid'])->whereUlid('paymentRequest')->name('mark-paid');
+        Route::post('{paymentRequest}/dismiss-report', [PaymentRequestController::class, 'dismissReport'])->whereUlid('paymentRequest')->name('dismiss-report');
+        Route::post('{paymentRequest}/remind', [PaymentRequestController::class, 'remind'])->whereUlid('paymentRequest')->name('remind');
+        Route::post('{paymentRequest}/cancel', [PaymentRequestController::class, 'cancel'])->whereUlid('paymentRequest')->name('cancel');
     });
 });

@@ -11,3 +11,6 @@ Artisan::command('inspire', function () {
 
 // Receipt photos scanned but never saved with a bill, file included.
 Schedule::command('model:prune', ['--model' => [ReceiptUpload::class]])->daily();
+
+Schedule::command('payup:scrub-payment-request-events')->daily();
+Schedule::command('payup:send-outstanding-request-digests')->weeklyOn(1, '9:00');
