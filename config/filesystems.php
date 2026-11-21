@@ -17,6 +17,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Receipt Photos Disk
+    |--------------------------------------------------------------------------
+    |
+    | Scanned receipt photos are private: they are only ever streamed to the
+    | bill's owner through an authorized route, never linked publicly. Point
+    | this at a mounted volume (the default local disk) or an S3-compatible
+    | disk such as R2 or Spaces in production.
+    |
+    */
+
+    'receipts_disk' => env('RECEIPTS_DISK', 'local'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

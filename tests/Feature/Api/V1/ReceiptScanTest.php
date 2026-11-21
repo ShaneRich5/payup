@@ -1,14 +1,20 @@
 <?php
 
+use App\Models\ReceiptUpload;
 use App\Models\User;
 use App\Ocr\ReceiptLineItem;
 use App\Ocr\ReceiptOcrProvider;
 use App\Ocr\ReceiptScanResult;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
-test('a scan returns candidate items, tax, and tip in cents', function () {
+beforeEach(function () {
+    Storage::fake(config('filesystems.receipts_disk'));
+});
+
+test('a scan returns candidate items, tax, and tip in cents, plus the photo reference', function () {
     app(ReceiptOcrProvider::class)->willReturn(new ReceiptScanResult(
         items: [new ReceiptLineItem(description: 'Cheeseburger', quantity: 2, unitPriceCents: 1295)],
         taxCents: 233,
@@ -16,10 +22,13 @@ test('a scan returns candidate items, tax, and tip in cents', function () {
     ));
     Sanctum::actingAs(User::factory()->create());
 
-    $this->postJson(route('api.v1.receipt-scans.store'), [
+    $response = $this->postJson(route('api.v1.receipt-scans.store'), [
         'receipt' => UploadedFile::fake()->image('receipt.jpg'),
-    ])->assertOk()->assertExactJson([
+    ]);
+
+    $response->assertOk()->assertExactJson([
         'data' => [
+            'receipt_upload_id' => ReceiptUpload::sole()->id,
             'items' => [
                 ['description' => 'Cheeseburger', 'quantity' => 2, 'unit_price_cents' => 1295],
             ],
@@ -35,6 +44,19 @@ test('a scan needs an image', function () {
     $this->postJson(route('api.v1.receipt-scans.store'), [
         'receipt' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf'),
     ])->assertUnprocessable()->assertJsonValidationErrors('receipt');
+});
+
+test('an uploaded photo can be read again by its uploader only', function () {
+    $user = User::factory()->create();
+    $upload = ReceiptUpload::factory()->for($user)->create();
+
+    Sanctum::actingAs($user);
+    $this->postJson(route('api.v1.receipt-scans.rescan', $upload))
+        ->assertOk()
+        ->assertJsonPath('data.receipt_upload_id', $upload->id);
+
+    Sanctum::actingAs(User::factory()->create());
+    $this->postJson(route('api.v1.receipt-scans.rescan', $upload))->assertNotFound();
 });
 
 test('scans are throttled per user', function () {

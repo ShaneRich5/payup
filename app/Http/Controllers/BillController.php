@@ -75,7 +75,7 @@ class BillController extends Controller
      */
     public function store(BillRequest $request, CreateBill $createBill): RedirectResponse
     {
-        $bill = $createBill->handle($request->user(), $request->billData());
+        $bill = $createBill->handle($request->user(), $request->billData(), $request->receiptUpload());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Bill created.')]);
 
@@ -116,6 +116,7 @@ class BillController extends Controller
                 'tip_cents' => $found->tip_cents,
                 'total_cents' => $found->total_cents,
                 'is_locked' => $found->isLocked(),
+                'receipt_url' => $this->receiptUrl($found),
                 'owner_has_payment_methods' => $found->owner->paymentMethods()->exists(),
                 'can_send_requests' => $found->recipients->contains(
                     fn (Recipient $recipient): bool => ! $recipient->is_self
@@ -190,6 +191,7 @@ class BillController extends Controller
                 'occurred_on' => $found->occurred_on->toDateString(),
                 'tax' => $this->toDecimal($found->tax_cents),
                 'tip' => $this->toDecimal($found->tip_cents),
+                'receipt_url' => $this->receiptUrl($found),
                 'items' => $found->items->map(fn (BillItem $item): array => [
                     'description' => $item->description,
                     'quantity' => (string) $item->quantity,
@@ -220,6 +222,15 @@ class BillController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Bill updated.')]);
 
         return to_route('bills.show', $bill);
+    }
+
+    /**
+     * Where the owner's browser loads the receipt photo from, if the bill
+     * has one. An authorized route, never a public file URL.
+     */
+    private function receiptUrl(Bill $bill): ?string
+    {
+        return $bill->receipt_path !== null ? route('bills.receipt.show', $bill) : null;
     }
 
     private function toDecimal(int $cents): string

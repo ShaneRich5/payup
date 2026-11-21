@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ReceiptUpload;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -7,6 +8,9 @@ use Illuminate\Support\Facades\Schedule;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Receipt photos scanned but never saved with a bill, file included.
+Schedule::command('model:prune', ['--model' => [ReceiptUpload::class]])->daily();
 
 Schedule::command('payup:scrub-payment-request-events')->daily();
 Schedule::command('payup:send-outstanding-request-digests')->weeklyOn(1, '9:00');

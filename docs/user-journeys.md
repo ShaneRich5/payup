@@ -17,7 +17,8 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 | As the organizer I want to… | Today |
 | --- | --- |
 | Enter a bill quickly while still at the table | Built — `/bills/create` |
-| Photograph the receipt instead of typing it | Built — `POST /receipt-scans`; `OCR_DRIVER` defaults to `fake`, so it is unproven against real receipts. Re-scan and image preview: [#30](https://github.com/ShaneRich5/payup/issues/30) |
+| Photograph the receipt instead of typing it | Built — `POST /receipt-scans`, through the Laravel AI SDK. `OCR_DRIVER` defaults to `fake`, so it is unproven against real receipts ([#6](https://github.com/ShaneRich5/payup/issues/6)) |
+| Check the items against the photo, and retry a bad scan | Built — the photo is kept with the bill and opens full size on the create, edit and bill pages. Rescan re-reads it without re-uploading, and offers the result as a suggestion rather than overwriting edits |
 | Reuse the same people across bills | Built — `/recipients`, an address book, not per-bill retyping |
 | Record who had what | Built — `/bills/{bill}/splits`, one tap per person splits an item evenly |
 | Take a share of a dish I shared | Built — **Add me** on the bill page puts the organizer on it ([#49](https://github.com/ShaneRich5/payup/issues/49)); their share shows as "Your share" and is never requested |
@@ -51,7 +52,7 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 
 ## Journey 2 — The main loop, dinner to paid
 
-1. **Enter the bill** — `/bills/create`. Photograph the receipt or type the items. Extracted items are always editable; correcting them is the expected path, not a failure. Tax and tip are flat amounts read off the receipt. Per-item extras and bill-level fees or promos can be added here.
+1. **Enter the bill** — `/bills/create`. Photograph the receipt or type the items. Extracted items are always editable; correcting them is the expected path, not a failure. Tap the photo to check them against it; a rescan offers its result as a suggestion. Tax and tip are flat amounts read off the receipt. Per-item extras and bill-level fees or promos can be added here.
 2. **Check it over** — `/bills/{bill}`. Totals, the people on the bill, and inline adding of recipients.
 3. **Assign** — `/bills/{bill}/splits`. Pick a person, tap the items that were theirs; the organizer can add themselves with **Add me** and take their own dishes. An item's split editor divides it by shares or exact amounts instead of evenly. A running unassigned remainder is shown; whatever stays unassigned is the organizer's to cover, deliberately, and is never treated as an error.
 4. **Send** — back on `/bills/{bill}`. One request per person who has something assigned, except the organizer. Each amount is their assigned items plus a proportional share of tax, tip and fees, frozen at that moment. From here the bill is locked until every request is cancelled.

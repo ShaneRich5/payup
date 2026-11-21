@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\BillItemSplitController;
+use App\Http\Controllers\BillReceiptController;
 use App\Http\Controllers\BillRecipientController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PaymentRequestController;
@@ -33,6 +34,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
         ->middleware('throttle:receipt-scans')
         ->name('receipt-scans.store');
+
+    Route::post('receipt-scans/{receiptUpload}/rescan', [ReceiptScanController::class, 'rescan'])
+        ->whereUlid('receiptUpload')
+        ->middleware('throttle:receipt-scans')
+        ->name('receipt-scans.rescan');
+
+    Route::get('bills/{bill}/receipt', [BillReceiptController::class, 'show'])
+        ->whereUlid('bill')
+        ->name('bills.receipt.show');
+
+    Route::post('bills/{bill}/receipt/rescan', [BillReceiptController::class, 'rescan'])
+        ->whereUlid('bill')
+        ->middleware('throttle:receipt-scans')
+        ->name('bills.receipt.rescan');
 
     Route::get('bills/{bill}', [BillController::class, 'show'])
         ->whereUlid('bill')

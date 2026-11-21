@@ -54,6 +54,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('throttle:receipt-scans')
             ->name('receipt-scans.store');
 
+        Route::post('receipt-scans/{receiptUpload}/rescan', [ReceiptScanController::class, 'rescan'])
+            ->whereUlid('receiptUpload')
+            ->middleware('throttle:receipt-scans')
+            ->name('receipt-scans.rescan');
+
         /*
         | Bills (phase 2, #73): the bill itself, who is on it, how each item is
         | split, and sending its payment requests. Every write that changes

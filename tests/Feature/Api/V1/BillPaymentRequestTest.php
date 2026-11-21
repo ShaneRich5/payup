@@ -33,7 +33,7 @@ function apiBillReadyToSend(User $user): array
 }
 
 test('sending creates a request for everyone but the owner, and the bill locks', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     [$bill, $alex, $me] = apiBillReadyToSend($user);
     Sanctum::actingAs($user);
 
@@ -49,7 +49,7 @@ test('sending creates a request for everyone but the owner, and the bill locks',
 });
 
 test('sending again with nobody left to ask is a 200 with an empty list', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     [$bill] = apiBillReadyToSend($user);
     Sanctum::actingAs($user);
 
@@ -63,7 +63,7 @@ test('sending again with nobody left to ask is a 200 with an empty list', functi
 });
 
 test('a bill\'s requests list the share link and what each one is for', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     [$bill, $alex] = apiBillReadyToSend($user);
     Sanctum::actingAs($user);
     $this->postJson(route('api.v1.bills.payment-requests.store', $bill));

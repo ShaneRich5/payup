@@ -2,7 +2,7 @@
 
 namespace App\Providers;
 
-use App\Ocr\ClaudeReceiptOcrProvider;
+use App\Ocr\AiReceiptOcrProvider;
 use App\Ocr\FakeReceiptOcrProvider;
 use App\Ocr\ReceiptOcrProvider;
 use Carbon\CarbonImmutable;
@@ -23,11 +23,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // An explicit driver rather than the AI SDK's own faking: `fake` is the
+        // default everywhere, so a local or CI run never spends money on a scan
+        // unless OCR_DRIVER=anthropic is set on purpose.
         $this->app->singleton(ReceiptOcrProvider::class, function (): ReceiptOcrProvider {
             return match (config('services.ocr.driver')) {
-                'anthropic' => new ClaudeReceiptOcrProvider(
-                    apiKey: config('services.ocr.anthropic.key'),
+                'anthropic' => new AiReceiptOcrProvider(
                     model: config('services.ocr.anthropic.model'),
+                    disk: config('filesystems.receipts_disk'),
                 ),
                 default => new FakeReceiptOcrProvider,
             };
