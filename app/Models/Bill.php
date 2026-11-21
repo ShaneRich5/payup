@@ -50,11 +50,18 @@ class Bill extends Model
     }
 
     /**
+     * The bill's items, in the order the owner entered them. Ordered on the
+     * relation for the same reason as modifiers(): an eager load and a fresh
+     * query have to agree, and an item added between two others on edit has
+     * to stay where it was put rather than drop to the end.
+     *
      * @return HasMany<BillItem, $this>
      */
     public function items(): HasMany
     {
-        return $this->hasMany(BillItem::class);
+        return $this->hasMany(BillItem::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 
     /**
@@ -131,7 +138,7 @@ class Bill extends Model
      */
     public function recalculateTotals(): void
     {
-        $subtotal = (int) $this->items()->sum('total_cents');
+        $subtotal = (int) $this->items()->reorder()->sum('total_cents');
         $modifiers = $this->modifiers()->get();
 
         $preTotal = $subtotal + $this->resolveStage($modifiers, BillModifierStage::PreTotal, $subtotal);
