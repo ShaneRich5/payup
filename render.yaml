@@ -53,6 +53,20 @@ services:
         value: anthropic
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Receipt photos: the local disk is wiped on every deploy, so they live
+      # in a private Cloudflare R2 bucket. The token needs Object Read & Write
+      # on that bucket only.
+      - key: RECEIPTS_DISK
+        value: r2
+      - key: R2_BUCKET
+        sync: false
+      # https://<account id>.r2.cloudflarestorage.com
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
       - key: SENTRY_LARAVEL_DSN
         sync: false
       - key: SENTRY_TRACES_SAMPLE_RATE
