@@ -18,7 +18,8 @@
 # Optional:
 #   RENDER_SERVICE_NAME  Render service name (default: payup)
 #   NEON_PROJECT_ID      default: projectId in .neon
-#   NEON_BRANCH          default: branch in .neon, else "production"
+#   NEON_BRANCH          default: production (not .neon's branch, which is
+#                        whatever you last checked out for local dev)
 #   NEON_DATABASE        default: neondb
 #   NEON_ROLE            default: neondb_owner
 #   APP_URL              set or replace APP_URL (default: the onrender.com URL, first run only)
@@ -76,7 +77,6 @@ set_env() {
 
 if [ -f .neon ]; then
     NEON_PROJECT_ID="${NEON_PROJECT_ID:-$(json_field projectId < .neon)}"
-    NEON_BRANCH="${NEON_BRANCH:-$(json_field branch < .neon)}"
 fi
 NEON_BRANCH="${NEON_BRANCH:-production}"
 [ -n "${NEON_PROJECT_ID:-}" ] || fail "set NEON_PROJECT_ID (no .neon file found)"
