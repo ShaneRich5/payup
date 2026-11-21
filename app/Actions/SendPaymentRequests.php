@@ -6,6 +6,8 @@ use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\PaymentRequest;
 use App\Models\Recipient;
+use App\PaymentRequestEventActor;
+use App\PaymentRequestEventType;
 use App\PaymentRequestStatus;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -73,14 +75,17 @@ class SendPaymentRequests
                 ->reject(fn (Recipient $recipient): bool => $recipient->is_self)
                 ->whereNotIn('id', $requestedRecipientIds)
                 ->values()
-                ->map(fn (Recipient $recipient): PaymentRequest => $bill->paymentRequests()->create([
+                ->map(fn (Recipient $recipient): PaymentRequest => tap($bill->paymentRequests()->create([
                     'recipient_id' => $recipient->id,
                     'owner_id' => $bill->owner_id,
                     'amount_cents' => $amounts[$recipient->id],
                     'currency' => $bill->currency,
                     'status' => PaymentRequestStatus::Sent,
                     'sent_at' => now(),
-                ]));
+                ]), fn (PaymentRequest $paymentRequest) => $paymentRequest->recordEvent(
+                    PaymentRequestEventType::Created,
+                    PaymentRequestEventActor::Owner,
+                )));
         });
     }
 

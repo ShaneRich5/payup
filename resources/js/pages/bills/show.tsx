@@ -89,7 +89,21 @@ type BillDetail = {
     payment_requests: PaymentRequestData[];
 };
 
-const statusOrder = ['paid', 'viewed', 'sent'] as const;
+const statusOrder = [
+    'paid',
+    'partially_paid',
+    'reported_paid',
+    'viewed',
+    'sent',
+] as const;
+
+const statusCountLabel: Record<(typeof statusOrder)[number], string> = {
+    paid: 'paid',
+    partially_paid: 'part paid',
+    reported_paid: 'say they paid',
+    viewed: 'viewed',
+    sent: 'sent',
+};
 
 // Built from the parts rather than `new Date(iso)`, which reads a date-only
 // string as UTC midnight and can land on the previous day.
@@ -180,9 +194,10 @@ export default function ShowBill({
         (total, request) => total + request.amount_cents,
         0,
     );
-    const collectedCents = activeRequests
-        .filter((request) => request.status === 'paid')
-        .reduce((total, request) => total + request.amount_cents, 0);
+    const collectedCents = activeRequests.reduce(
+        (total, request) => total + request.paid_cents,
+        0,
+    );
     const collectedPercent =
         requestedCents > 0
             ? Math.round((collectedCents / requestedCents) * 100)
@@ -305,7 +320,7 @@ export default function ShowBill({
                                                 statusDotClass[status],
                                             )}
                                         />
-                                        {count} {status}
+                                        {count} {statusCountLabel[status]}
                                     </span>
                                 ))}
                             </span>

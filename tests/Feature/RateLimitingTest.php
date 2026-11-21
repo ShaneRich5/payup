@@ -69,6 +69,21 @@ test('marking requests paid is throttled per user', function () {
         ->assertTooManyRequests();
 });
 
+test('api request actions share the web request limit', function () {
+    $owner = User::factory()->create();
+    $paymentRequest = PaymentRequest::factory()->for($owner, 'owner')->create();
+
+    foreach (range(1, 30) as $attempt) {
+        $this->actingAs($owner)
+            ->post(route('payment-requests.mark-paid', $paymentRequest))
+            ->assertRedirect();
+    }
+
+    $this->actingAs($owner, 'sanctum')
+        ->postJson(route('api.v1.payment-requests.cancel', $paymentRequest))
+        ->assertTooManyRequests();
+});
+
 test('api payment method writes share the owner write limit, reads do not', function () {
     $user = User::factory()->create();
     PaymentMethod::factory()->for($user)->default()->create();
