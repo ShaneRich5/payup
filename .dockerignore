@@ -19,5 +19,11 @@ tests
 storage/logs/*
 storage/debugbar/*
 bootstrap/cache/*
+vendor
+public/build
+public/hot
+.neon
+.agents
+.codex
 .DS_Store
 Thumbs.db
