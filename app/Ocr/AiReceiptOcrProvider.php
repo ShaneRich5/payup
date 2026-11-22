@@ -3,6 +3,7 @@
 namespace App\Ocr;
 
 use App\Ai\Agents\ReceiptReader;
+use Illuminate\Support\Str;
 use Laravel\Ai\Files\Image;
 use RuntimeException;
 
@@ -63,6 +64,40 @@ class AiReceiptOcrProvider implements ReceiptOcrProvider
             items: $items,
             taxCents: isset($structured['tax_cents']) ? max(0, (int) $structured['tax_cents']) : null,
             tipCents: isset($structured['tip_cents']) ? max(0, (int) $structured['tip_cents']) : null,
+            merchantName: $this->merchantName($structured['merchant_name'] ?? null),
+            occurredOn: $this->purchaseDate($structured['date'] ?? null),
         );
+    }
+
+    /**
+     * The name with its whitespace tidied, cut to fit a bill's title, or null
+     * when nothing usable was read.
+     */
+    private function merchantName(mixed $name): ?string
+    {
+        if (! is_string($name)) {
+            return null;
+        }
+
+        $name = Str::limit(Str::squish($name), 255, '');
+
+        return $name === '' ? null : $name;
+    }
+
+    /**
+     * A real calendar date in Y-m-d that isn't in the future, which is what a
+     * bill accepts; anything else is treated as unread rather than guessed at.
+     */
+    private function purchaseDate(mixed $date): ?string
+    {
+        if (! is_string($date) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts) !== 1) {
+            return null;
+        }
+
+        if (! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) || $date > today()->toDateString()) {
+            return null;
+        }
+
+        return $date;
     }
 }

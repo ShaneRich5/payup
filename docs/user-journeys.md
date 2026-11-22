@@ -52,7 +52,7 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 
 ## Journey 2 — The main loop, dinner to paid
 
-1. **Enter the bill** — `/bills/create`. Photograph the receipt or type the items. Extracted items are always editable; correcting them is the expected path, not a failure. Tap the photo to check them against it; a rescan offers its result as a suggestion. Tax and tip are flat amounts read off the receipt. Per-item extras and bill-level fees or promos can be added here.
+1. **Enter the bill** — `/bills/create`. Photograph the receipt or type the items. Extracted items are always editable; correcting them is the expected path, not a failure. Tap the photo to check them against it; a rescan offers its result as a suggestion. Tax and tip are flat amounts read off the receipt. The first scan also names the bill after the merchant and dates it from the receipt; a rescan never changes either. Per-item extras and bill-level fees or promos can be added here.
 2. **Check it over** — `/bills/{bill}`. Totals, the people on the bill, and inline adding of recipients.
 3. **Assign** — `/bills/{bill}/splits`. Pick a person, tap the items that were theirs; the organizer can add themselves with **Add me** and take their own dishes. An item's split editor divides it by shares or exact amounts instead of evenly. A running unassigned remainder is shown; whatever stays unassigned is the organizer's to cover, deliberately, and is never treated as an error.
 4. **Send** — back on `/bills/{bill}`. One request per person who has something assigned, except the organizer. Each amount is their assigned items plus a proportional share of tax, tip and fees, frozen at that moment. From here the bill is locked until every request is cancelled.

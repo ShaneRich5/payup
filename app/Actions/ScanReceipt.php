@@ -25,13 +25,16 @@ class ScanReceipt
 
     /**
      * A reading shaped to drop straight into the web bill form, which works
-     * in decimal strings rather than cents.
+     * in decimal strings rather than cents. The merchant becomes the bill's
+     * name and the purchase date its date; an empty string means unread.
      *
-     * @return array{items: array<int, array{description: string, quantity: string, unit_price: string, modifiers: array<empty>}>, tax: string, tip: string}
+     * @return array{title: string, occurred_on: string, items: array<int, array{description: string, quantity: string, unit_price: string, modifiers: array<empty>}>, tax: string, tip: string}
      */
     public function formValues(ReceiptScanResult $result): array
     {
         return [
+            'title' => $result->merchantName ?? '',
+            'occurred_on' => $result->occurredOn ?? '',
             'items' => array_map(
                 fn (ReceiptLineItem $item): array => [
                     'description' => $item->description,

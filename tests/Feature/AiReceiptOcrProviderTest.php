@@ -49,6 +49,69 @@ test('out-of-range values are clamped rather than passed on', function () {
         ->and($result->tipCents)->toBe(300);
 });
 
+test('the merchant and purchase date are read off the receipt', function () {
+    $purchasedOn = today()->subDays(3)->toDateString();
+    ReceiptReader::fake([[
+        'items' => [['description' => 'Pad Thai', 'quantity' => 1, 'unit_price_cents' => 1450]],
+        'tax_cents' => null,
+        'tip_cents' => null,
+        'merchant_name' => "  Thai   Orchid\n",
+        'date' => $purchasedOn,
+    ]]);
+
+    $result = (new AiReceiptOcrProvider('claude-sonnet-5', 'receipts-test'))->scan('receipts/u/photo.jpg');
+
+    expect($result->merchantName)->toBe('Thai Orchid')
+        ->and($result->occurredOn)->toBe($purchasedOn);
+});
+
+test('a merchant or date a bill could not use is left unread', function (mixed $merchantName, mixed $date) {
+    ReceiptReader::fake([[
+        'items' => [],
+        'tax_cents' => null,
+        'tip_cents' => null,
+        'merchant_name' => $merchantName,
+        'date' => $date,
+    ]]);
+
+    $result = (new AiReceiptOcrProvider('claude-sonnet-5', 'receipts-test'))->scan('receipts/u/photo.jpg');
+
+    expect($result->merchantName)->toBeNull()
+        ->and($result->occurredOn)->toBeNull();
+})->with([
+    'not printed' => [null, null],
+    'blank name, impossible day' => ['   ', '2025-02-30'],
+    'not a name, not ISO' => [42, '11/20/2025'],
+]);
+
+test('a purchase date in the future is left unread', function () {
+    ReceiptReader::fake([[
+        'items' => [],
+        'tax_cents' => null,
+        'tip_cents' => null,
+        'merchant_name' => null,
+        'date' => today()->addDay()->toDateString(),
+    ]]);
+
+    $result = (new AiReceiptOcrProvider('claude-sonnet-5', 'receipts-test'))->scan('receipts/u/photo.jpg');
+
+    expect($result->occurredOn)->toBeNull();
+});
+
+test('a merchant name is cut to fit a bill name', function () {
+    ReceiptReader::fake([[
+        'items' => [],
+        'tax_cents' => null,
+        'tip_cents' => null,
+        'merchant_name' => str_repeat('a', 300),
+        'date' => null,
+    ]]);
+
+    $result = (new AiReceiptOcrProvider('claude-sonnet-5', 'receipts-test'))->scan('receipts/u/photo.jpg');
+
+    expect($result->merchantName)->toHaveLength(255);
+});
+
 test('a reply without an items list is rejected', function () {
     ReceiptReader::fake([['items' => 'none', 'tax_cents' => null, 'tip_cents' => null]]);
 

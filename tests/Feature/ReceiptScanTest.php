@@ -19,7 +19,7 @@ test('guests cannot scan a receipt', function () {
     ])->assertRedirect(route('login'));
 });
 
-test('scanning a receipt returns candidate items, tax, and tip shaped for the bill form', function () {
+test('scanning a receipt returns the merchant as the bill name, its date, and candidate items, tax, and tip shaped for the bill form', function () {
     $user = User::factory()->create();
 
     $fake = app(ReceiptOcrProvider::class);
@@ -30,6 +30,8 @@ test('scanning a receipt returns candidate items, tax, and tip shaped for the bi
         ],
         taxCents: 233,
         tipCents: null,
+        merchantName: 'Corner Diner',
+        occurredOn: '2026-11-20',
     ));
 
     $response = $this->actingAs($user)->postJson(route('receipt-scans.store'), [
@@ -39,6 +41,8 @@ test('scanning a receipt returns candidate items, tax, and tip shaped for the bi
     $upload = ReceiptUpload::sole();
 
     $response->assertOk()->assertExactJson([
+        'title' => 'Corner Diner',
+        'occurred_on' => '2026-11-20',
         'items' => [
             [
                 'description' => 'Cheeseburger',
@@ -51,6 +55,20 @@ test('scanning a receipt returns candidate items, tax, and tip shaped for the bi
         'tip' => '',
         'receipt_upload_id' => $upload->id,
     ]);
+});
+
+test('a receipt with no merchant or date leaves the bill name and date blank', function () {
+    app(ReceiptOcrProvider::class)->willReturn(new ReceiptScanResult(
+        items: [new ReceiptLineItem(description: 'Coffee', quantity: 1, unitPriceCents: 350)],
+        taxCents: null,
+        tipCents: null,
+    ));
+
+    $this->actingAs(User::factory()->create())->postJson(route('receipt-scans.store'), [
+        'receipt' => UploadedFile::fake()->image('receipt.jpg'),
+    ])->assertOk()
+        ->assertJsonPath('title', '')
+        ->assertJsonPath('occurred_on', '');
 });
 
 test('the photo is kept privately under its uploader and is what gets read', function () {

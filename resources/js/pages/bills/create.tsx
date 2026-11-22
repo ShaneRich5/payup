@@ -31,6 +31,10 @@ export default function CreateBill() {
     );
     const [scannedTax, setScannedTax] = useState('');
     const [scannedTip, setScannedTip] = useState('');
+    // Only the first scan names and dates the bill; a rescan never touches
+    // them, since by then they may be the owner's own.
+    const [scannedTitle, setScannedTitle] = useState('');
+    const [scannedOccurredOn, setScannedOccurredOn] = useState('');
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
     const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(
         null,
@@ -95,6 +99,8 @@ export default function CreateBill() {
             setScannedItems(result.items);
             setScannedTax(result.tax);
             setScannedTip(result.tip);
+            setScannedTitle(result.title);
+            setScannedOccurredOn(result.occurred_on);
             setFormKey((key) => key + 1);
             setHasScanned(true);
         }
@@ -222,8 +228,8 @@ export default function CreateBill() {
                 suggestion={suggestion}
                 onSuggestionHandled={() => setSuggestion(null)}
                 initialValues={{
-                    title: '',
-                    occurred_on: todayIso(),
+                    title: scannedTitle,
+                    occurred_on: scannedOccurredOn || todayIso(),
                     tax: scannedTax,
                     tip: scannedTip,
                     items: scannedItems ?? [blankBillItem()],

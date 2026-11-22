@@ -42,7 +42,7 @@ await SecureStore.setItemAsync('payup.token', body.token);
 | GET, PATCH, DELETE | `/payment-methods/{id}` | token | PATCH replaces `provider`/`handle`/`label`. `is_default: true` promotes it |
 | GET, POST | `/preview-links` | token | `amount` (dollars, up to 2 decimals), `description?` → a public `url` |
 | DELETE | `/preview-links/{id}` | token | Revoke. The public page returns 404 from then on |
-| POST | `/receipt-scans` | token | Multipart `receipt` image (10 MB max) → suggested items, tax, tip, plus `receipt_upload_id`. The photo is kept for a day; pass `receipt_upload_id` when creating the bill to keep it with the bill. Throttled to 10/min per user, shared with the web scan |
+| POST | `/receipt-scans` | token | Multipart `receipt` image (10 MB max) → suggested items, tax, tip, `merchant_name` and `occurred_on` (`YYYY-MM-DD`; both `null` when unread), plus `receipt_upload_id`. The photo is kept for a day; pass `receipt_upload_id` when creating the bill to keep it with the bill. Throttled to 10/min per user, shared with the web scan |
 | POST | `/receipt-scans/{receipt_upload_id}/rescan` | token | Read an uploaded photo again without re-sending it. Same response and throttle |
 | GET, POST | `/bills` | token | The list is a summary (counts, totals, `locked`). POST takes the web form's body (below) → the full bill |
 | GET, PATCH | `/bills/{id}` | token | The full bill: items with their splits, modifiers, people with `allocated_cents` and `share_cents`, `unassigned_cents`, `can_send_requests`. PATCH replaces the items wholesale, so item ids change and splits clear |

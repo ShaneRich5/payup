@@ -4,6 +4,9 @@ import type { BillItemInput } from '@/components/bill-form';
 import { store } from '@/routes/receipt-scans';
 
 export type ReceiptScanResult = {
+    // The business and the purchase date (YYYY-MM-DD); empty when unread.
+    title: string;
+    occurred_on: string;
     items: BillItemInput[];
     tax: string;
     tip: string;
