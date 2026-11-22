@@ -14,6 +14,13 @@ RUN apk add --no-cache --virtual .setcap libcap-utils \
     && setcap -r /usr/local/bin/frankenphp \
     && apk del .setcap
 
+# The image ships no php.ini, so uploads default to 2 MB: most phone photos of
+# a receipt were dropped before Laravel saw them ("The receipt failed to
+# upload."). The app allows receipts up to 10 MB; PHP's limits sit above that
+# so the app's own validation decides, with a clear message.
+RUN { echo 'upload_max_filesize = 20M'; echo 'post_max_size = 24M'; } \
+    > "$PHP_INI_DIR/conf.d/uploads.ini"
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Build stage: Wayfinder's Vite plugin runs `php artisan wayfinder:generate`,
