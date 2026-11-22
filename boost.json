@@ -1,6 +1,7 @@
 {
     "agents": [
         "claude_code",
+        "codex",
         "cursor"
     ],
     "cloud": true,
