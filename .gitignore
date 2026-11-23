@@ -28,3 +28,6 @@ yarn-error.log
 /.vscode
 /.zed
 /storybook-static
+.neon
+# Claude Code's temporary per-agent git worktrees
+/.claude/worktrees/

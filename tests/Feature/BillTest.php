@@ -248,7 +248,7 @@ test('the edit form is prefilled with amounts in dollars', function () {
         'tax_cents' => 450,
         'tip_cents' => 1000,
     ]);
-    BillItem::factory()->for($bill)->create([
+    $item = BillItem::factory()->for($bill)->create([
         'quantity' => 2,
         'unit_price_cents' => 2599,
         'total_cents' => 5198,
@@ -259,6 +259,7 @@ test('the edit form is prefilled with amounts in dollars', function () {
     $response->assertOk()->assertInertia(
         fn (AssertableInertia $page) => $page
             ->component('bills/edit')
+            ->where('bill.items.0.id', $item->id)
             ->where('bill.tax', '4.50')
             ->where('bill.tip', '10.00')
             ->where('bill.items.0.unit_price', '25.99')

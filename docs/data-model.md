@@ -62,6 +62,7 @@ erDiagram
         int quantity
         int unit_price_cents
         int total_cents
+        int sort_order
     }
 
     BILL_ITEM_MODIFIER {
@@ -186,7 +187,9 @@ A scanned photo waiting for its bill. Scanning happens before the bill exists, s
 
 ### BillItem
 
-One item on a bill — description, quantity, unit price, and a stored `total_cents` (`quantity * unit_price_cents`). Created by OCR or entered manually.
+One item on a bill — description, quantity, unit price, and a stored `total_cents` (`quantity * unit_price_cents`). Created by OCR or entered manually. `sort_order` is the order the owner entered the items in, and is how they are always listed.
+
+Editing a bill matches items up by id (`UpdateBill`): an item whose id belongs to the bill is updated in place and keeps its splits, an item submitted without one (or with an id that isn't on this bill) is created new, and an item left out is deleted along with its splits. If an edit changes an item's total, its splits are re-resolved — see BillItemSplit below.
 
 ### BillItemModifier
 
@@ -194,7 +197,7 @@ An addition or adjustment to one specific item — extra cheese, a size upgrade,
 
 `amount_cents` is a single signed value rather than a magnitude plus a type: a positive amount is an addition, a negative one is a discount. Entered and displayed as a signed dollar amount (`"1.50"` or `"-3.00"`).
 
-`BillItem::recalculateTotal()` folds modifiers into the item's own stored `total_cents` (`unit_price_cents * quantity + sum(modifiers.amount_cents)`), mirroring `Bill::recalculateTotals()` one level down — the same "stored, not derived, so every write path must remember to recalculate" tradeoff applies here too. Modifiers are entered as part of the item in the bill form and replaced wholesale along with items on every create/update, for the same reason items themselves are: nothing references a modifier's identity yet.
+`BillItem::recalculateTotal()` folds modifiers into the item's own stored `total_cents` (`unit_price_cents * quantity + sum(modifiers.amount_cents)`), mirroring `Bill::recalculateTotals()` one level down — the same "stored, not derived, so every write path must remember to recalculate" tradeoff applies here too. Modifiers are entered as part of the item in the bill form and replaced wholesale on every create/update, because nothing references a modifier's identity. An item that survives an edit keeps its own row; only its modifiers are recreated.
 
 This replaces the earlier, more general `Adjustment` entity, which modeled tax/tip/discount at the bill level with a configurable allocation strategy (proportional / equal / assigned). Tax and tip turned out not to need that: they're already stored directly on `Bill` as flat amounts entered once, not allocated per person. A discount or upcharge that belongs to one person's order is a modifier on their item, not a bill-level rule — so the generic allocation-strategy machinery was dropped in favor of this narrower, item-scoped shape.
 
@@ -250,7 +253,7 @@ This replaces the earlier `LineItemAssignment` design, which stored `shares` (e.
 
 Even and shares always sum to exactly the item's total (see [`split-math.md`](split-math.md)). A tap on an item split by shares keeps everyone else's weights; a tap on an item with exact amounts opens the editor instead, since there's no honest way to re-divide typed amounts.
 
-**Assignment is scoped to the bill's guest list.** Only a `Recipient` already on `bill_recipient` can be assigned an item; taking someone off a bill deletes their splits on it (`BillRecipientController::destroy()`), since leaving them behind would strand that cost where no one's share includes it. Editing a bill's items also clears their splits — items are replaced wholesale, and splits cascade off them.
+**Assignment is scoped to the bill's guest list.** Only a `Recipient` already on `bill_recipient` can be assigned an item; taking someone off a bill deletes their splits on it (`BillRecipientController::destroy()`), since leaving them behind would strand that cost where no one's share includes it. Editing a bill keeps its splits: items are updated in place (see BillItem above), and an item's splits are only touched when an edit changes its total. Even and by-shares splits are then re-run with the same weights, so they still sum to the new total; exact amounts are kept while they still fit inside it and cleared once they don't, since there's no honest way to re-divide typed amounts. Deleting an item deletes its splits, which cascade off it.
 
 **An item assigned to nobody is the owner's**, and so is whatever an exact-amount split left over (`Bill::unassignedCents()`). Nothing requires a bill to be fully assigned; the unassigned remainder is shown on both the bill page and the assignment page as what the owner is covering, rather than blocking sends. See [`decisions.md`](decisions.md).
 

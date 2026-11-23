@@ -1,0 +1,78 @@
+# Render Blueprint. One-time: Render dashboard → New → Blueprint → this repo.
+# The database is Neon, not Render Postgres. scripts/deploy-render.sh fills in
+# DB_URL and APP_KEY from Neon and then deploys.
+services:
+  - type: web
+    name: payup
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # Free sleeps after 15 idle minutes (about a minute to wake) and can't run a
+    # pre-deploy command, so the image migrates on start. Starter stays awake.
+    plan: free
+    # Closest to Neon's us-east-1; every page makes several queries.
+    region: virginia
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /up
+    # DNS (Namecheap): CNAME payup → the service's *.onrender.com hostname.
+    domains:
+      - payup.devcorestudios.com
+    envVars:
+      - key: APP_NAME
+        value: Payup
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY
+        sync: false
+      # Also the passkey relying party ID; passkeys only work on this host.
+      - key: APP_URL
+        value: https://payup.devcorestudios.com
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: LOG_LEVEL
+        value: info
+      - key: DB_CONNECTION
+        value: pgsql
+      # Neon's direct (unpooled) URL; low traffic doesn't need the pooler.
+      - key: DB_URL
+        sync: false
+      - key: SESSION_DRIVER
+        value: database
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: CACHE_STORE
+        value: database
+      # No worker process yet, so run jobs inline rather than queue them forever.
+      - key: QUEUE_CONNECTION
+        value: sync
+      - key: MAIL_MAILER
+        value: log
+      - key: OCR_DRIVER
+        value: anthropic
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Receipt photos: the local disk is wiped on every deploy, so they live
+      # in a private Cloudflare R2 bucket. The token needs Object Read & Write
+      # on that bucket only.
+      - key: RECEIPTS_DISK
+        value: r2
+      - key: R2_BUCKET
+        sync: false
+      # https://<account id>.r2.cloudflarestorage.com
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: SENTRY_LARAVEL_DSN
+        sync: false
+      - key: SENTRY_TRACES_SAMPLE_RATE
+        value: "0.1"
+      - key: SENTRY_SEND_DEFAULT_PII
+        value: "false"
+      # Build arg: Vite bakes it into the browser bundle.
+      - key: VITE_SENTRY_DSN
+        sync: false

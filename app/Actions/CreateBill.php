@@ -15,7 +15,7 @@ class CreateBill
     use MapsBillInput;
 
     /**
-     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>, modifiers: array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>}  $data
+     * @param  array{title: string, occurred_on: string, tax: string, tip: string, items: array<int, array{id?: string|null, description: string, quantity: int, unit_price: string, modifiers: array<int, array{description: string, amount: string}>}>, modifiers: array<int, array{name: string, calculation_type: string, operation: string, stage_applied_to: string, value: string}>}  $data
      * @param  ReceiptUpload|null  $receipt  A scanned photo to keep with the bill; it must belong to the owner.
      */
     public function handle(User $owner, array $data, ?ReceiptUpload $receipt = null): Bill

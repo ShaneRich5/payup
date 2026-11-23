@@ -22,6 +22,8 @@ export type BillItemModifierInput = {
 };
 
 export type BillItemInput = {
+    /** Set on items already saved, so an edit keeps their splits. */
+    id?: string;
     description: string;
     quantity: string;
     unit_price: string;
