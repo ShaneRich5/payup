@@ -161,11 +161,14 @@ This supersedes "editing a bill replaces its items wholesale" ([#79](https://git
 **Bill visibility and editability live in `BillPolicy`.**
 Bills resolve by route model binding and every bill route authorizes against `BillPolicy`. `view` is ownership, denied as a 404 rather than a 403 — you should not be able to learn that a bill exists. `update` is ownership plus "not locked" (see above), and the lock is denied as a 403 with a message. Form requests on bill routes authorize before validating, so someone else's bill is never answered with validation errors about it. This replaces resolving bills through the current user's own bills, which was always meant to move to a policy once "may change" meant more than "owns it".
 
-**No production data to migrate; the MVP runs on Supabase Postgres.**
-The rebuild starts from a clean slate — nothing from the live app is carried over — and the MVP connects to Supabase Postgres to test the flow end to end.
+**No production data to migrate.**
+The rebuild starts from a clean slate: nothing from the original app is carried over.
+
+**Production runs on Render and Neon, not Dokku and Supabase.**
+The 2026-11-08 plan was a Dokku app on the DigitalOcean droplet shared with other projects, with Supabase as the database. It was dropped before launch for a Render web service and Neon Postgres, both on free plans. Compared with that plan, there is no server to maintain and no build competing for the shared droplet's memory, and there's no Supabase free project that pauses after a week idle and keeps no backups. Neon branches also give local development its own database, separate from `production`. The cost is the free plan's limits: the service sleeps when idle, can't run a pre-deploy command (so the image migrates on start), and has nothing to run the scheduler. Receipt photos go to Cloudflare R2 because Render's disk is wiped on every deploy. See [`deployment.md`](deployment.md).
 
 **Rebuild rather than refactor.**
-The live app at `payup.devcorestudios.com` is being rebuilt from scratch in this repository to follow current practices for architecture, security, testing, and deployment.
+The original app at `payup.devcorestudios.com` was rebuilt from scratch in this repository to follow current practices for architecture, security, testing, and deployment. The rebuild replaced it in November 2026.
 
 **Stack: Laravel 13 + Inertia v3 + React 19.**
 Server-driven SPA, no separate API needed for the web client. See [`architecture.md`](architecture.md).

@@ -1,5 +1,7 @@
 # CI/CD Pipeline Setup Guide
 
+> **Out of date for deploys.** This guide was written for deploying to Dokku. Production now runs on Render, which builds its own image from the `Dockerfile` and doesn't use the GHCR images built here; see [`deployment.md`](deployment.md). The CI checks that gate a merge are described in [`releasing.md`](releasing.md).
+
 This guide covers setting up the GitHub Actions pipeline for building and deploying Docker images.
 
 ## Prerequisites

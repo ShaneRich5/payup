@@ -24,7 +24,7 @@ Payup solves both: OCR the receipt, let people claim their items, and surface ev
 
 ## Status
 
-Being rebuilt from scratch. The current live version runs at [payup.devcorestudios.com](https://payup.devcorestudios.com/); this repository is the rebuild, following current practices for architecture, security, testing, and deployment.
+Live at [payup.devcorestudios.com](https://payup.devcorestudios.com/). This repository is a from-scratch rebuild of the original app, following current practices for architecture, security, testing, and deployment, and it replaced the original in November 2026. The MVP batch is the first release, `v0.1.0`; see [`docs/releasing.md`](docs/releasing.md) for how releases work.
 
 Progress is tracked on the [Payup Rebuild board](https://github.com/users/ShaneRich5/projects/10), backed by [GitHub Issues](https://github.com/ShaneRich5/payup/issues).
 
@@ -45,7 +45,9 @@ The stub pages come first deliberately. Workshopping the item-review and shared-
 | Tests           | Pest 5                                                        |
 | Static analysis | Larastan / PHPStan                                            |
 | Formatting      | Laravel Pint                                                  |
-| OCR             | Not yet chosen — see [`docs/decisions.md`](docs/decisions.md) |
+| OCR             | Claude through the Laravel AI SDK (`laravel/ai`)              |
+| API auth        | Laravel Sanctum (tokens for `/api/v1`)                        |
+| Hosting         | Render, Neon Postgres, Cloudflare R2, Sentry                  |
 
 ## Getting started
 
@@ -97,6 +99,7 @@ php artisan test --compact --filter=splitsEqually
 | [`docs/architecture.md`](docs/architecture.md) | How the web app, API, and future clients fit together |
 | [`docs/api.md`](docs/api.md)                   | The `/api/v1` JSON API for the mobile app: auth, endpoints, errors |
 | [`docs/decisions.md`](docs/decisions.md)       | Settled decisions and open questions                  |
+| [`docs/deployment.md`](docs/deployment.md)     | Production on Render and Neon: setup, config, day-to-day operations |
 | [`docs/releasing.md`](docs/releasing.md)       | How changes ship to production, versioning, and tagging |
 
 ## Non-negotiables

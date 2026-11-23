@@ -45,7 +45,7 @@ await SecureStore.setItemAsync('payup.token', body.token);
 | POST | `/receipt-scans` | token | Multipart `receipt` image (10 MB max) → suggested items, tax, tip, `merchant_name` and `occurred_on` (`YYYY-MM-DD`; both `null` when unread), plus `receipt_upload_id`. The photo is kept for a day; pass `receipt_upload_id` when creating the bill to keep it with the bill. Throttled to 10/min per user, shared with the web scan |
 | POST | `/receipt-scans/{receipt_upload_id}/rescan` | token | Read an uploaded photo again without re-sending it. Same response and throttle |
 | GET, POST | `/bills` | token | The list is a summary (counts, totals, `locked`). POST takes the web form's body (below) → the full bill |
-| GET, PATCH | `/bills/{id}` | token | The full bill: items with their splits, modifiers, people with `allocated_cents` and `share_cents`, `unassigned_cents`, `can_send_requests`. PATCH replaces the items wholesale, so item ids change and splits clear |
+| GET, PATCH | `/bills/{id}` | token | The full bill: items with their splits, modifiers, people with `allocated_cents` and `share_cents`, `unassigned_cents`, `can_send_requests`. PATCH takes the same body as create. Send an existing item's `id` to keep that item and its splits; items without an `id` are created, and saved items left out are deleted (below) |
 | POST | `/bills/{id}/recipients` | token | `name`, `email?`, `phone?`. Reuses an address-book entry with that name → the bill |
 | POST | `/bills/{id}/recipients/me` | token | "Add me": the owner takes a share. It counts in the split but never gets a request → the bill |
 | DELETE | `/bills/{id}/recipients/{recipientId}` | token | Takes them, and their splits, off the bill. They stay in the address book → the bill |
@@ -92,6 +92,13 @@ POST /api/v1/bills
 ```
 
 This returns `201` with `subtotal_cents: 2250` and `total_cents: 2975`: a 225-cent service charge (10%), 200 tax and 300 tip.
+
+To edit a bill, `PATCH /api/v1/bills/{id}` with the whole body again, giving each item you're keeping its `id` from the bill:
+
+- **Kept items keep their splits.** If an item's total changes, even and by-shares splits are re-resolved with the same weights. Exact amounts stay while they still fit the new total and are cleared once they don't.
+- **An item without an `id` is new**, and so is one whose `id` isn't on this bill.
+- **A saved item that's left out is deleted**, along with its splits.
+- **Modifiers are replaced** on every save, on items and on the bill.
 
 ### Splitting an item
 

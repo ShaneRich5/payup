@@ -70,8 +70,8 @@ Both belong in policies, not in controller conditionals.
 
 ## Deployment
 
-Currently deployed via Dokku on a DigitalOcean droplet at `payup.devcorestudios.com`, alongside another app. A staging environment mirroring production is planned ([issue #15](https://github.com/ShaneRich5/payup/issues/15)), as is moving deploys into CI ([issue #3](https://github.com/ShaneRich5/payup/issues/3)) instead of running them by hand.
+Production is a Render web service at `payup.devcorestudios.com`: the Docker image runs the app under FrankenPHP, the database is Neon Postgres, and receipt photos are in a private Cloudflare R2 bucket. Render deploys `main` on every merge. A staging environment mirroring production is planned ([issue #15](https://github.com/ShaneRich5/payup/issues/15)).
 
 Secrets live in per-environment stores. None are committed to the repository.
 
-The plan for deploying this rebuild (Dokku on the shared droplet, Supabase Postgres, nightly backups to R2) is in [`deployment.md`](deployment.md).
+Setup and operations are in [`deployment.md`](deployment.md), and how a change ships is in [`releasing.md`](releasing.md).
