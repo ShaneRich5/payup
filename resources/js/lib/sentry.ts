@@ -16,10 +16,19 @@ export function initializeSentry(): void {
 
     Sentry.init({
         dsn,
-        environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
-        release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
+        environment:
+            import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
+        // The server's release name, so browser and server events match.
+        release:
+            import.meta.env.VITE_SENTRY_RELEASE ||
+            document.querySelector<HTMLMetaElement>(
+                'meta[name="sentry-release"]',
+            )?.content ||
+            undefined,
         integrations: [Sentry.browserTracingIntegration()],
-        tracesSampleRate: Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? 0.1),
+        tracesSampleRate: Number(
+            import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? 0.1,
+        ),
         tracePropagationTargets: [window.location.origin],
     });
 }
