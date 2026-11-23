@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\ReleaseName;
+
 /**
  * Sentry Laravel SDK configuration file.
  *
@@ -16,9 +18,13 @@ return [
     // @see: https://docs.sentry.io/platforms/php/guides/laravel/configuration/options/#logger
     // 'logger' => Sentry\Logger\DebugFileLogger::class, // By default this will log to `storage_path('logs/sentry.log')`
 
-    // The release version of your application
-    // Example with dynamic git hash: trim(exec('git --git-dir ' . base_path('.git') . ' log --pretty="%h" -n1 HEAD'))
-    'release' => env('SENTRY_RELEASE'),
+    // payup@<VERSION>+<commit>, e.g. payup@0.1.0+56a47f2. Render sets
+    // RENDER_GIT_COMMIT at runtime; SENTRY_RELEASE overrides the whole name.
+    // The browser SDK reads the same value from the page, so both match.
+    'release' => env('SENTRY_RELEASE') ?: ReleaseName::from(
+        is_file(base_path('VERSION')) ? (file_get_contents(base_path('VERSION')) ?: null) : null,
+        is_string(env('RENDER_GIT_COMMIT')) ? env('RENDER_GIT_COMMIT') : null,
+    ),
 
     // When left empty or `null` the Laravel environment will be used (usually discovered from `APP_ENV` in your `.env`)
     'environment' => env('SENTRY_ENVIRONMENT'),

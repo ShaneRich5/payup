@@ -21,12 +21,13 @@ The first tagged release is `v0.1.0`: the MVP batch (#110). While the version is
 1. **Branch from `main`** and open a PR into `main`. For work spread over several PRs, see [Batches](#batches) below.
 2. **CI must pass.** The `tests` workflow's `ci` job runs Larastan, Pint and Pest with at least 80% coverage. The `audit` job fails on known vulnerabilities in `composer.lock` or `package-lock.json`.
 3. **Check the [release checklist](#before-merging) if the PR changes configuration, migrations or dependencies.**
-4. **Merge.** Render builds the Docker image and deploys it. Migrations run when the container starts.
-5. **Check it's live:**
+4. **If this merge is a release, bump `VERSION`** in the PR (e.g. `0.1.0` → `0.2.0`), so the deploy reports the new version to Sentry before you tag it. Merges you won't tag leave `VERSION` alone.
+5. **Merge.** Render builds the Docker image and deploys it. Migrations run when the container starts.
+6. **Check it's live:**
    - `https://payup.devcorestudios.com/up` returns 200;
    - the changed feature works in production;
    - Sentry shows no new issues.
-6. **Tag it**, as below.
+7. **Tag it**, as below.
 
 ## Tagging a release
 
@@ -42,6 +43,18 @@ gh release create v0.2.0 --verify-tag --generate-notes
 `--generate-notes` builds the release notes from the PRs merged since the last tag. Edit them on GitHub to put user-facing changes first.
 
 If more PRs merged before you got to tagging, tag the commit Render deployed instead: `git tag -a v0.2.0 <sha> -m "v0.2.0"`. The service page in Render shows the deployed commit.
+
+The tag must match `VERSION`: tag `v0.2.0` only on a commit whose `VERSION` says `0.2.0`.
+
+## Releases in Sentry
+
+Every server and browser event carries the release `payup@<VERSION>+<short commit>`, e.g. `payup@0.2.0+56a47f2`. The server builds it from `VERSION` and Render's `RENDER_GIT_COMMIT` (`App\Support\ReleaseName`) and puts it in each page, so browser events use the same name. Sentry reads it as a semantic version with build metadata:
+
+- Filter issues by `release.version:0.2.0` to see everything from a version, across all of its deploys.
+- Filter by `release:payup@0.2.0+56a47f2` to see one deploy.
+- An issue that first appears in a new release usually came from that release's changes.
+
+Untagged merges keep the previous version with a new commit, which is accurate: they're that version plus commits. To override the whole name, set `SENTRY_RELEASE`.
 
 ## Before merging
 
