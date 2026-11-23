@@ -65,6 +65,17 @@ export default function PaymentMethods({ paymentMethods, providers }: Props) {
             />
 
             <div className="flex flex-col gap-4">
+                {paymentMethods.length === 0 && (
+                    <div className="border-input flex flex-col items-center gap-1 rounded-xl border border-dashed px-6 py-8 text-center">
+                        <p className="font-bold">Add how people pay you</p>
+                        <p className="text-muted-foreground text-sm">
+                            Everyone you send a request to sees these, with your
+                            amount filled in. You need at least one before
+                            sending requests.
+                        </p>
+                    </div>
+                )}
+
                 {paymentMethods.length > 0 && (
                     <ul className="bg-card overflow-hidden rounded-xl border">
                         {paymentMethods.map((method) => (

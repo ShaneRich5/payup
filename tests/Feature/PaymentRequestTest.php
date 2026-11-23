@@ -3,6 +3,7 @@
 use App\Actions\AllocateBillTotal;
 use App\Models\Bill;
 use App\Models\BillItem;
+use App\Models\BillModifier;
 use App\Models\PaymentMethod;
 use App\Models\PaymentRequest;
 use App\Models\Recipient;
@@ -48,7 +49,7 @@ test('guests cannot send payment requests', function () {
 });
 
 test('sending requests creates one per recipient for what they were assigned', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 4000,
@@ -76,7 +77,7 @@ test('sending requests creates one per recipient for what they were assigned', f
 });
 
 test('sending requests again skips recipients who already have one', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create();
     $recipients = Recipient::factory()->for($user, 'owner')->count(2)->create();
     $bill->recipients()->attach($recipients);
@@ -89,7 +90,7 @@ test('sending requests again skips recipients who already have one', function ()
 });
 
 test('a new recipient added later gets a request without disturbing existing ones', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create();
     $first = Recipient::factory()->for($user, 'owner')->create();
     $bill->recipients()->attach($first);
@@ -108,7 +109,7 @@ test('a new recipient added later gets a request without disturbing existing one
 });
 
 test('each recipient is asked for their own items plus a proportional share of the rest', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3600,
@@ -131,7 +132,7 @@ test('each recipient is asked for their own items plus a proportional share of t
 });
 
 test('a recipient with nothing assigned is skipped rather than asked for nothing', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 1000,
         'total_cents' => 1000,
@@ -147,7 +148,7 @@ test('a recipient with nothing assigned is skipped rather than asked for nothing
 });
 
 test('unassigned items are not billed to anyone', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3000,
@@ -165,7 +166,7 @@ test('unassigned items are not billed to anyone', function () {
 });
 
 test('a bill with no recipients sends nothing', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create();
 
     $this->actingAs($user)->post(route('bills.payment-requests.store', $bill))
@@ -175,7 +176,7 @@ test('a bill with no recipients sends nothing', function () {
 });
 
 test('payment requests cannot be sent for a bill owned by someone else', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->create();
     $recipient = Recipient::factory()->create();
     $bill->recipients()->attach($recipient);
@@ -187,7 +188,7 @@ test('payment requests cannot be sent for a bill owned by someone else', functio
 });
 
 test('a cancelled request is reissued for the same amount on the next send', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3600,
@@ -216,7 +217,7 @@ test('a cancelled request is reissued for the same amount on the next send', fun
 });
 
 test('the owner\'s own share counts towards the split but is never requested', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withPaymentMethod()->create();
     $bill = Bill::factory()->for($user, 'owner')->create([
         'subtotal_cents' => 3000,
         'total_cents' => 3600,
@@ -329,6 +330,59 @@ test('the public page is viewable without authentication', function () {
             ->where('amountCents', 2450)
             ->where('status', 'viewed')
             ->has('paymentMethods', 1)
+    );
+});
+
+test('the public page breaks the amount down into the payer\'s own items and extras', function () {
+    $owner = User::factory()->create();
+    $bill = Bill::factory()->for($owner, 'owner')->create(['tax_cents' => 300]);
+    $alex = Recipient::factory()->create(['owner_id' => $owner->id, 'name' => 'Alexandra']);
+    $other = Recipient::factory()->create(['owner_id' => $owner->id, 'name' => 'Samwise']);
+    $bill->recipients()->attach([$alex->id, $other->id]);
+
+    $carbonara = BillItem::factory()->for($bill)->create(['description' => 'Carbonara', 'total_cents' => 2000]);
+    $carbonara->splits()->create(['recipient_id' => $alex->id, 'amount_cents' => 2000]);
+    assignEvenly($bill, collect([$alex, $other]), 900)->update(['description' => 'Tiramisu']);
+    $steak = BillItem::factory()->for($bill)->create(['description' => 'Ribeye steak', 'total_cents' => 3000]);
+    $steak->splits()->create(['recipient_id' => $other->id, 'amount_cents' => 3000]);
+
+    $paymentRequest = PaymentRequest::factory()->for($bill)->for($owner, 'owner')
+        ->create(['recipient_id' => $alex->id, 'amount_cents' => 2600]);
+
+    $response = $this->get(route('payment-requests.show', $paymentRequest->token));
+
+    $response->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->has('breakdown.items', 2)
+            ->where('breakdown.items.0', ['description' => 'Carbonara', 'amount_cents' => 2000, 'is_shared' => false])
+            ->where('breakdown.items.1', ['description' => 'Tiramisu', 'amount_cents' => 450, 'is_shared' => true])
+            ->where('breakdown.extras', ['amount_cents' => 150, 'label' => 'Tax'])
+    );
+
+    $response->assertDontSee('Samwise')->assertDontSee('Ribeye steak');
+});
+
+test('the breakdown names every kind of extra on the bill', function () {
+    $bill = Bill::factory()->create(['tax_cents' => 300, 'tip_cents' => 500]);
+    BillModifier::factory()->for($bill)->create(['amount_cents' => 200]);
+    $recipient = Recipient::factory()->create(['owner_id' => $bill->owner_id]);
+    $bill->recipients()->attach($recipient);
+    assignEvenly($bill, collect([$recipient]), 1000);
+
+    $paymentRequest = PaymentRequest::factory()->for($bill)
+        ->create(['recipient_id' => $recipient->id, 'owner_id' => $bill->owner_id, 'amount_cents' => 2000]);
+
+    $this->get(route('payment-requests.show', $paymentRequest->token))->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->where('breakdown.extras', ['amount_cents' => 1000, 'label' => 'Tax, tip & fees'])
+    );
+});
+
+test('a cancelled request\'s page carries no breakdown', function () {
+    $paymentRequest = PaymentRequest::factory()->cancelled()->create();
+
+    $this->get(route('payment-requests.show', $paymentRequest->token))->assertInertia(
+        fn (AssertableInertia $page) => $page->where('breakdown', null)
     );
 });
 

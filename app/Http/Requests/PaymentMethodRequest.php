@@ -31,4 +31,9 @@ class PaymentMethodRequest extends FormRequest
             'is_default' => ['sometimes', 'boolean'],
         ];
     }
+
+    public function provider(): PaymentProvider
+    {
+        return PaymentProvider::from($this->string('provider')->toString());
+    }
 }

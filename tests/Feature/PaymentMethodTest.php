@@ -81,6 +81,19 @@ test('the first payment method a user adds becomes their default', function () {
     expect(PaymentMethod::sole()->is_default)->toBeTrue();
 });
 
+test('each new payment method is placed after the existing ones', function () {
+    $user = User::factory()->create();
+
+    foreach (['venmo', 'cash_app', 'zelle'] as $provider) {
+        $this->actingAs($user)->post(route('payment-methods.store'), [
+            'provider' => $provider,
+            'handle' => 'shane',
+        ])->assertSessionHasNoErrors();
+    }
+
+    expect($user->paymentMethods()->pluck('position')->all())->toBe([0, 1, 2]);
+});
+
 test('a second payment method is not the default unless requested', function () {
     $user = User::factory()->create();
     PaymentMethod::factory()->for($user)->default()->create(['provider' => PaymentProvider::Venmo]);

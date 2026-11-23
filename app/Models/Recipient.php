@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -52,6 +53,16 @@ class Recipient extends Model
     public function bills(): BelongsToMany
     {
         return $this->belongsToMany(Bill::class)->withTimestamps();
+    }
+
+    /**
+     * Every request this person has been sent, across the owner's bills.
+     *
+     * @return HasMany<PaymentRequest, $this>
+     */
+    public function paymentRequests(): HasMany
+    {
+        return $this->hasMany(PaymentRequest::class);
     }
 
     public function isReachable(): bool

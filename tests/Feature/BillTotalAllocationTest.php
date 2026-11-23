@@ -87,3 +87,14 @@ test('a bill with no recipients allocates nothing', function () {
 
     expect(allocator()->handle($bill, []))->toBe([]);
 });
+
+test('an even split of any amount loses no cent and is never more than a cent apart', function (int $totalCents, int $people) {
+    $shares = allocator()->allocate($totalCents, array_fill_keys(range(1, $people), 1));
+
+    expect(array_sum($shares))->toBe($totalCents);
+    expect(max($shares) - min($shares))->toBeLessThanOrEqual(1);
+})->with([1, 99, 1000, 1001, 12345])->with([1, 2, 3, 4, 7]);
+
+test('a single person on an item gets all of it, with nothing left to round', function () {
+    expect(allocator()->allocate(1999, ['alex' => 1]))->toBe(['alex' => 1999]);
+});

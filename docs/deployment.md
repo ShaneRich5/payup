@@ -164,6 +164,7 @@ dokku config:set --no-restart payup-v2 \
     CACHE_STORE=database QUEUE_CONNECTION=sync \
     MAIL_MAILER=log \
     OCR_DRIVER=anthropic ANTHROPIC_API_KEY='<key>' ANTHROPIC_OCR_MODEL=claude-sonnet-5 \
+    RECEIPTS_DISK=local \
     SENTRY_LARAVEL_DSN='<dsn>' SENTRY_ENVIRONMENT=production SENTRY_TRACES_SAMPLE_RATE=0.1
 
 # Browser error reporting is baked in by Vite at build time, so it is a build arg, not runtime config
@@ -174,6 +175,8 @@ A few of those settings deserve a note:
 
 - `QUEUE_CONNECTION=sync`: there is no worker, so anything queued in the future runs inline rather than piling up in the `jobs` table unprocessed.
 - `SENTRY_*`: server errors go to Sentry from `bootstrap/app.php`, browser errors from `resources/js/lib/sentry.ts`. Default PII is off and there is no session replay, because the pay page shows people's payment handles. Run `dokku run payup-v2 php artisan sentry:test` once after the first deploy.
+- `RECEIPTS_DISK`: scanned receipt photos are kept with their bills, on a private disk. The container's filesystem is thrown away on every deploy, so on `local` they need a persistent volume: `mkdir -p /var/lib/dokku/data/storage/payup-v2 && chown -R 82:82 /var/lib/dokku/data/storage/payup-v2` (82 is `www-data` in the Alpine image), then `dokku storage:mount payup-v2 /var/lib/dokku/data/storage/payup-v2:/app/storage/app/private`. Back that folder up with the database. To keep the host stateless instead, use the `r2` disk (Cloudflare R2, a private bucket): set `RECEIPTS_DISK=r2`, `R2_BUCKET`, `R2_ENDPOINT` (`https://<account id>.r2.cloudflarestorage.com`), `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. The key needs Object Read & Write on that bucket only.
+- **Scheduler**: unattached receipt photos are pruned daily by `model:prune` (`routes/console.php`). Nothing runs the scheduler yet, so add `"cron": [{"command": "php artisan schedule:run", "schedule": "* * * * *"}]` to `app.json` when that file is added.
 - `MAIL_MAILER=log`: password-reset and verification emails go to the log, which is fine for two users. Fix a lockout with `dokku run payup-v2 php artisan tinker`. When friends join, switch to Resend's or Postmark's SMTP. Both have free tiers, and SMTP needs no new Composer package.
 
 **DNS:** add an `A` record for `next.payup.devcorestudios.com` pointing at the droplet.

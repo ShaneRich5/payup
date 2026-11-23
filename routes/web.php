@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\BillItemSplitController;
+use App\Http\Controllers\BillReceiptController;
 use App\Http\Controllers\BillRecipientController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PaymentRequestController;
@@ -16,8 +17,13 @@ Route::get('health', fn () => response()->json(['status' => 'ok'], 200));
 Route::inertia('/', 'welcome')->name('home');
 
 // Public: no auth, opened by whoever was sent the link.
-Route::get('preview/{token}', [PreviewLinkController::class, 'show'])->name('preview.show');
-Route::get('pay/{token}', [PaymentRequestController::class, 'show'])->name('payment-requests.show');
+Route::middleware('throttle:public-links')->group(function () {
+    Route::get('preview/{token}', [PreviewLinkController::class, 'show'])->name('preview.show');
+    Route::get('pay/{token}', [PaymentRequestController::class, 'show'])->name('payment-requests.show');
+});
+Route::post('pay/{token}/report-paid', [PaymentRequestController::class, 'reportPaid'])
+    ->middleware('throttle:payment-request-reports')
+    ->name('payment-requests.report-paid');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [BillController::class, 'index'])->name('dashboard');
@@ -25,7 +31,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('bills/create', [BillController::class, 'create'])->name('bills.create');
     Route::post('bills', [BillController::class, 'store'])->name('bills.store');
 
-    Route::post('receipt-scans', [ReceiptScanController::class, 'store'])->name('receipt-scans.store');
+    Route::post('receipt-scans', [ReceiptScanController::class, 'store'])
+        ->middleware('throttle:receipt-scans')
+        ->name('receipt-scans.store');
+
+    Route::post('receipt-scans/{receiptUpload}/rescan', [ReceiptScanController::class, 'rescan'])
+        ->whereUlid('receiptUpload')
+        ->middleware('throttle:receipt-scans')
+        ->name('receipt-scans.rescan');
+
+    Route::get('bills/{bill}/receipt', [BillReceiptController::class, 'show'])
+        ->whereUlid('bill')
+        ->name('bills.receipt.show');
+
+    Route::post('bills/{bill}/receipt/rescan', [BillReceiptController::class, 'rescan'])
+        ->whereUlid('bill')
+        ->middleware('throttle:receipt-scans')
+        ->name('bills.receipt.rescan');
 
     Route::get('bills/{bill}', [BillController::class, 'show'])
         ->whereUlid('bill')
@@ -61,6 +83,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('bills/{bill}/payment-requests', [PaymentRequestController::class, 'store'])
         ->whereUlid('bill')
+        ->middleware('throttle:payment-requests')
         ->name('bills.payment-requests.store');
 
     Route::get('recipients', [RecipientController::class, 'index'])->name('recipients.index');
@@ -76,30 +99,50 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index');
     Route::get('payment-methods/preview', [PaymentMethodController::class, 'preview'])->name('payment-methods.preview');
-    Route::post('payment-methods', [PaymentMethodController::class, 'store'])->name('payment-methods.store');
+    Route::post('payment-methods', [PaymentMethodController::class, 'store'])
+        ->middleware('throttle:owner-writes')
+        ->name('payment-methods.store');
 
     Route::patch('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])
         ->whereUlid('paymentMethod')
+        ->middleware('throttle:owner-writes')
         ->name('payment-methods.update');
 
     Route::delete('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'destroy'])
         ->whereUlid('paymentMethod')
+        ->middleware('throttle:owner-writes')
         ->name('payment-methods.destroy');
 
     Route::post('payment-methods/preview/links', [PreviewLinkController::class, 'store'])
+        ->middleware('throttle:owner-writes')
         ->name('preview-links.store');
 
     Route::delete('payment-methods/preview/links/{previewLink}', [PreviewLinkController::class, 'destroy'])
         ->whereUlid('previewLink')
+        ->middleware('throttle:owner-writes')
         ->name('preview-links.destroy');
+
+    Route::get('payment-requests', [PaymentRequestController::class, 'index'])->name('payment-requests.index');
 
     Route::post('payment-requests/{paymentRequest}/mark-paid', [PaymentRequestController::class, 'markPaid'])
         ->whereUlid('paymentRequest')
+        ->middleware('throttle:payment-requests')
         ->name('payment-requests.mark-paid');
 
     Route::post('payment-requests/{paymentRequest}/cancel', [PaymentRequestController::class, 'cancel'])
         ->whereUlid('paymentRequest')
+        ->middleware('throttle:payment-requests')
         ->name('payment-requests.cancel');
+
+    Route::post('payment-requests/{paymentRequest}/remind', [PaymentRequestController::class, 'remind'])
+        ->whereUlid('paymentRequest')
+        ->middleware('throttle:payment-requests')
+        ->name('payment-requests.remind');
+
+    Route::post('payment-requests/{paymentRequest}/dismiss-report', [PaymentRequestController::class, 'dismissReport'])
+        ->whereUlid('paymentRequest')
+        ->middleware('throttle:payment-requests')
+        ->name('payment-requests.dismiss-report');
 });
 
 require __DIR__.'/settings.php';

@@ -66,6 +66,10 @@
     --color-info-soft: var(--info-soft);
     --color-info-strong: var(--info-strong);
 
+    --color-pay-ground: var(--pay-ground);
+    --color-pay-wave: var(--pay-wave);
+    --color-pay-shadow: var(--pay-shadow);
+
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
@@ -112,6 +116,15 @@
     --info-soft: #e8eefd;
     --info-strong: #1d3a8a;
 
+    /*
+     * The payer's page: a tinted ground with a faint wave, and the hard
+     * offset shadow under its card. Scoped to that page so the rest of the
+     * app stays plain.
+     */
+    --pay-ground: #e2efe7;
+    --pay-wave: rgb(255 255 255 / 0.6);
+    --pay-shadow: rgb(11 110 79 / 0.2);
+
     --chart-1: #0b6e4f;
     --chart-2: #1d4ed8;
     --chart-3: #b54708;
@@ -157,6 +170,10 @@
     --info: #7ea2f7;
     --info-soft: #172040;
     --info-strong: #a9c0fa;
+
+    --pay-ground: #0f1813;
+    --pay-wave: rgb(255 255 255 / 0.035);
+    --pay-shadow: rgb(0 0 0 / 0.5);
 
     --chart-1: #3fb27f;
     --chart-2: #7ea2f7;

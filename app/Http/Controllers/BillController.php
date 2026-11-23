@@ -6,6 +6,7 @@ use App\Actions\CreateBill;
 use App\Actions\SendPaymentRequests;
 use App\Actions\UpdateBill;
 use App\BillModifierCalculationType;
+use App\Concerns\FormatsPaymentRequests;
 use App\Http\Requests\BillRequest;
 use App\Models\Bill;
 use App\Models\BillItem;
@@ -25,6 +26,8 @@ use Inertia\Response;
 
 class BillController extends Controller
 {
+    use FormatsPaymentRequests;
+
     /**
      * List the bills the current user owns.
      */
@@ -45,8 +48,17 @@ class BillController extends Controller
                 'total_cents' => $bill->total_cents,
             ]);
 
+        $user = $request->user();
+
         return Inertia::render('bills/index', [
             'bills' => $bills,
+            // The first-run checklist: each step is done once its data exists,
+            // and the page hides the list once all three are.
+            'onboarding' => [
+                'has_payment_method' => $user->paymentMethods()->exists(),
+                'has_recipient' => $user->recipients()->where('is_self', false)->exists(),
+                'has_bill' => $bills->isNotEmpty(),
+            ],
         ]);
     }
 
@@ -63,7 +75,7 @@ class BillController extends Controller
      */
     public function store(BillRequest $request, CreateBill $createBill): RedirectResponse
     {
-        $bill = $createBill->handle($request->user(), $request->billData());
+        $bill = $createBill->handle($request->user(), $request->billData(), $request->receiptUpload());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Bill created.')]);
 
@@ -77,7 +89,9 @@ class BillController extends Controller
     {
         Gate::authorize('view', $bill);
 
-        $found = $bill->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient');
+        $found = $bill->load('items.modifiers', 'items.splits', 'modifiers', 'recipients', 'paymentRequests.recipient', 'paymentRequests.events', 'paymentRequests.payments', 'paymentRequests.reminders');
+
+        $found->paymentRequests->each->setRelation('bill', $found);
 
         $allocated = $found->items
             ->flatMap(fn (BillItem $item): EloquentCollection => $item->splits)
@@ -102,6 +116,8 @@ class BillController extends Controller
                 'tip_cents' => $found->tip_cents,
                 'total_cents' => $found->total_cents,
                 'is_locked' => $found->isLocked(),
+                'receipt_url' => $this->receiptUrl($found),
+                'owner_has_payment_methods' => $found->owner->paymentMethods()->exists(),
                 'can_send_requests' => $found->recipients->contains(
                     fn (Recipient $recipient): bool => ! $recipient->is_self
                         && isset($shares[$recipient->id])
@@ -140,14 +156,9 @@ class BillController extends Controller
                         'allocated_cents' => $allocated->get($recipient->id, 0),
                         'share_cents' => $shares[$recipient->id] ?? 0,
                     ]),
-                'payment_requests' => $found->paymentRequests->map(fn (PaymentRequest $paymentRequest): array => [
-                    'id' => $paymentRequest->id,
-                    'recipient_name' => $paymentRequest->recipient->name,
-                    'amount_cents' => $paymentRequest->amount_cents,
-                    'status' => $paymentRequest->status->value,
-                    'status_label' => $paymentRequest->status->label(),
-                    'url' => route('payment-requests.show', $paymentRequest->token),
-                ]),
+                'payment_requests' => $found->paymentRequests->map(
+                    fn (PaymentRequest $paymentRequest): array => $this->ownerPaymentRequestPayload($paymentRequest),
+                ),
             ],
             'providers' => collect(PaymentProvider::cases())->map(fn (PaymentProvider $provider): array => [
                 'value' => $provider->value,
@@ -180,6 +191,7 @@ class BillController extends Controller
                 'occurred_on' => $found->occurred_on->toDateString(),
                 'tax' => $this->toDecimal($found->tax_cents),
                 'tip' => $this->toDecimal($found->tip_cents),
+                'receipt_url' => $this->receiptUrl($found),
                 'items' => $found->items->map(fn (BillItem $item): array => [
                     'id' => $item->id,
                     'description' => $item->description,
@@ -212,6 +224,15 @@ class BillController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Bill updated.')]);
 
         return to_route('bills.show', $bill);
+    }
+
+    /**
+     * Where the owner's browser loads the receipt photo from, if the bill
+     * has one. An authorized route, never a public file URL.
+     */
+    private function receiptUrl(Bill $bill): ?string
+    {
+        return $bill->receipt_path !== null ? route('bills.receipt.show', $bill) : null;
     }
 
     private function toDecimal(int $cents): string

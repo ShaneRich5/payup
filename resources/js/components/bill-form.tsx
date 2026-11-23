@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { CornerDownRight, Plus, Trash2, X } from 'lucide-react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
+import ReceiptScanSuggestions from '@/components/receipt-scan-suggestions';
 import StickyFooter from '@/components/sticky-footer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,10 +51,22 @@ export type BillFormValues = {
     modifiers: BillModifierInput[];
 };
 
+// What a receipt scan read, offered to a form that may already hold edits.
+export type BillFormSuggestion = {
+    items: BillItemInput[];
+    tax: string;
+    tip: string;
+};
+
 type Props = {
     action: { url: string; method: 'post' | 'patch' };
     initialValues: BillFormValues;
     submitLabel: string;
+    // A scanned photo to keep with a new bill.
+    receiptUploadId?: string | null;
+    // A rescan's result: shown above the form, applied only if the owner asks.
+    suggestion?: BillFormSuggestion | null;
+    onSuggestionHandled?: () => void;
 };
 
 export function blankBillItem(): BillItemInput {
@@ -144,14 +157,54 @@ const stageLabels: Record<BillModifierStage, string> = {
     post_total: 'After the total',
 };
 
-export function BillForm({ action, initialValues, submitLabel }: Props) {
+function isBlankItem(item: BillItemInput): boolean {
+    return item.description.trim() === '' && item.unit_price.trim() === '';
+}
+
+export function BillForm({
+    action,
+    initialValues,
+    submitLabel,
+    receiptUploadId = null,
+    suggestion = null,
+    onSuggestionHandled,
+}: Props) {
     const {
         data,
         setData,
         submit: submitForm,
+        transform,
         processing,
         errors,
     } = useForm(initialValues);
+
+    // Replacing swaps in what the scan read; anything typed by hand is lost,
+    // which the button says. Adding keeps every edit and appends the lines.
+    const applySuggestion = (mode: 'replace' | 'append') => {
+        if (!suggestion) {
+            return;
+        }
+
+        const kept = data.items.filter((item) => !isBlankItem(item));
+        const items =
+            mode === 'replace'
+                ? suggestion.items
+                : [...kept, ...suggestion.items];
+
+        setData((current) => ({
+            ...current,
+            items: items.length > 0 ? items : [blankBillItem()],
+            tax:
+                mode === 'replace' && suggestion.tax
+                    ? suggestion.tax
+                    : current.tax,
+            tip:
+                mode === 'replace' && suggestion.tip
+                    ? suggestion.tip
+                    : current.tip,
+        }));
+        onSuggestionHandled?.();
+    };
 
     const errorFor = (key: string): string | undefined =>
         (errors as Record<string, string | undefined>)[key];
@@ -237,11 +290,25 @@ export function BillForm({ action, initialValues, submitLabel }: Props) {
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        transform((current) =>
+            receiptUploadId
+                ? { ...current, receipt_upload_id: receiptUploadId }
+                : current,
+        );
         submitForm(action);
     };
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-4">
+            {suggestion && (
+                <ReceiptScanSuggestions
+                    suggestion={suggestion}
+                    onReplace={() => applySuggestion('replace')}
+                    onAppend={() => applySuggestion('append')}
+                    onDismiss={() => onSuggestionHandled?.()}
+                />
+            )}
+
             <section className="bg-card grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">
                     <Label htmlFor="title" className="text-xs font-bold">

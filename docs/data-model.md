@@ -29,6 +29,7 @@ erDiagram
     RECIPIENT ||--o{ PAYMENT_REQUEST : receives
     USER ||--o{ PAYMENT_REQUEST : owns
 
+    PAYMENT_REQUEST ||--o{ PAYMENT_REQUEST_PAYMENT : "is paid by"
     PAYMENT_REQUEST ||--o{ PAYMENT_REQUEST_REMINDER : has
     PAYMENT_REQUEST ||--o{ PAYMENT_REQUEST_EVENT : records
     PAYMENT_REQUEST_REMINDER ||--o{ PAYMENT_REQUEST_EVENT : produces
@@ -126,18 +127,27 @@ erDiagram
         string token UK "high-entropy, not the id"
         int amount_cents "frozen when sent"
         string currency
-        string status "pending, sent, viewed, partially_paid, paid, cancelled"
-        string payment_method "nullable, how they said they paid"
+        string status "sent, viewed, reported_paid, partially_paid, paid, cancelled"
+        string payment_method "nullable, how the final payment came"
         timestamp sent_at
         timestamp viewed_at "nullable"
+        timestamp reported_paid_at "nullable, payer said they paid"
+        string reported_payment_method "nullable"
         timestamp paid_at "nullable"
+    }
+
+    PAYMENT_REQUEST_PAYMENT {
+        ulid id PK
+        ulid payment_request_id FK
+        int amount_cents "recorded as received"
+        string payment_method "nullable"
     }
 
     PAYMENT_REQUEST_REMINDER {
         ulid id PK
         ulid payment_request_id FK
-        string channel "sms, email"
-        string status
+        string channel "email, manual (sms later)"
+        string status "sent, delivered, failed"
         string external_id "nullable, the provider's message id"
         timestamp sent_at
         timestamp delivered_at "nullable"
@@ -147,9 +157,10 @@ erDiagram
         ulid id PK
         ulid payment_request_id FK
         ulid reminder_id FK "nullable"
-        string type "created, sent, viewed, reminder_sent, marked_paid, cancelled, ..."
-        string ip_address "nullable"
-        string user_agent "nullable"
+        string type "created, viewed, reported_paid, report_dismissed, payment_recorded, marked_paid, cancelled, reminder_sent"
+        string actor "owner, payer, system"
+        string ip_address "nullable, payer events only, scrubbed after 90 days"
+        string user_agent "nullable, same"
         json metadata "nullable"
     }
 ```
@@ -167,6 +178,12 @@ The central aggregate for a split. Holds the receipt photo (if scanned), a title
 **Totals are stored, not derived.** `subtotal_cents` and `total_cents` are real columns, recalculated and saved by `Bill::recalculateTotals()` on every write that touches items, modifiers, tax, or tip. That method is also the one place a percentage becomes money: it resolves and saves each `BillModifier.amount_cents` on the way past. This differs from the first pass at this schema, which derived the subtotal on every read — see [`decisions.md`](decisions.md) for why stored totals won out. Every write path that touches items must call `recalculateTotals()` before saving, or the bill's own columns silently disagree with its items.
 
 `receipt_path` is a nullable path to the scanned photo, not a separate table. A bill has one receipt image; there is no versioning or receipt history in the MVP. This name is scoped to the photo. It is a different thing from a payment receipt, which this schema does not have as a separate entity — see PaymentRequest below.
+
+The photo lives on a private disk (`config('filesystems.receipts_disk')`, `RECEIPTS_DISK`: `local` in development, the `r2` disk in production), under `receipts/{user id}/`. It is never linked publicly: the owner's browser loads it through `GET /bills/{bill}/receipt`, which checks `BillPolicy::view`. A bill can also be rescanned from its stored photo (`POST /bills/{bill}/receipt/rescan`, `BillPolicy::update`, so not while it is locked). A rescan returns suggestions and changes nothing until the owner saves the form. Deleting an account deletes its `receipts/{user id}/` folder. There is no bill deletion yet; when it arrives, it must delete the photo too.
+
+### ReceiptUpload
+
+A scanned photo waiting for its bill. Scanning happens before the bill exists, so `POST /receipt-scans` stores the photo, creates a `ReceiptUpload` (`user_id`, `path`) and returns its id with the suggestions. Saving the bill with that `receipt_upload_id` moves the path onto `bills.receipt_path` and deletes the row (`CreateBill`). Only the uploader can attach or rescan it (`ReceiptUploadPolicy`, 404 for anyone else). Uploads never attached are pruned after a day, file included, by the scheduled `model:prune`.
 
 ### BillItem
 
@@ -244,7 +261,7 @@ Even and shares always sum to exactly the item's total (see [`split-math.md`](sp
 
 A user's info for **receiving** money — a `PaymentProvider` (a closed set: Venmo, PayPal.me, Cash App, Zelle, Other), a public handle or link, an optional display label, an ordering `position`, and one `is_default` flag per user. A user can have many; managed at **Payment methods** (`/payment-methods`), a primary nav destination rather than a settings page — see [`decisions.md`](decisions.md).
 
-This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data: only recipients on a bill may see the owner's payment methods for that bill — not yet enforced anywhere, since nothing surfaces another user's payment methods yet. That enforcement lands with [issue #11](https://github.com/ShaneRich5/payup/issues/11).
+This is not a credential. It is the equivalent of "here's my Venmo." It is still personal data, so the owner's methods reach exactly two kinds of visitor: someone holding a link to a request that is still open, or someone holding a preview link the owner minted. Once a request is paid or cancelled, its link stops publishing them, and a revoked preview link 404s. No signed-in page or API resource returns another user's methods. `PaymentMethodVisibilityTest` pins this down ([#11](https://github.com/ShaneRich5/payup/issues/11)).
 
 The first payment method a user adds becomes their default automatically — a payer needs at least one method to see on a shared bill, so leaving a brand-new account with no default serves no one. `PaymentMethod::markAsDefault()` demotes any other default inside a transaction, so a user is never left with two defaults or briefly none. Deleting the default does **not** auto-promote another; the user is left to choose one explicitly rather than have the app guess which of their remaining methods they'd prefer.
 
@@ -280,21 +297,27 @@ A tracked ask: "you owe this much for this bill, here is how to pay me." At most
 
 **`token` is a separate high-entropy value, not the row's id**, generated by the same `GeneratesShareToken` trait `PreviewLink` uses. The request is opened by people with no account, so the link is the only thing protecting the page. ULIDs are time-ordered, which makes two requests created moments apart similar enough to be worth guessing at — fine behind auth, not fine for a public link.
 
-**Status starts at `sent`, not `pending`.** There is no notification channel yet ([issue #19](https://github.com/ShaneRich5/payup/issues/19)) — the app's job ends at making the link exist and work, and the owner sends it themselves outside the app (text, copy-paste). `pending` would describe a state this app never actually has. `viewed` is set the first time the public page loads, and only advances from `sent` — visiting an already-`paid` or `cancelled` request's page doesn't regress its status. `paid` is set manually by the owner, optionally recording `payment_method` (reusing the `PaymentProvider` enum). **`partially_paid` is defined in the enum but nothing sets it yet** — no partial-amount tracking exists. Requests never expire, so there is no expired state; reminders for both the payer and the organizer are the follow-up ([#19](https://github.com/ShaneRich5/payup/issues/19)).
+**Status starts at `sent`, not `pending`.** There is no notification channel yet ([issue #19](https://github.com/ShaneRich5/payup/issues/19)) — the app's job ends at making the link exist and work, and the owner sends it themselves outside the app (text, copy-paste). `pending` would describe a state this app never actually has. `viewed` is set the first time the public page loads, and only advances from `sent` — visiting a later request's page doesn't regress its status. `reported_paid` is the payer tapping **I've paid** on the public page (optionally naming one of the owner's providers): a claim, never proof, so it can't make a request `paid` on its own. The owner either confirms it (recording the payment) or dismisses it, which puts the request back to whatever its own evidence says (`partially_paid`, `viewed` or `sent` — `PaymentRequest::statusFromPayments()`). Requests never expire, so there is no expired state.
 
-**There is no separate payments/receipts table.** Whether a request has been paid is tracked directly on `status`, exactly as above — this is a deliberate simplification from an earlier pass at this schema that introduced an immutable `Receipt` entity before there was a payment provider to justify it. See [`decisions.md`](decisions.md).
+**Payments are recorded, not processed.** `PaymentRequestPayment` rows are amounts the owner says they received — "$20 now, the rest Friday" — and status follows their sum: some received is `partially_paid`, the whole frozen `amount_cents` is `paid` (with `paid_at` and the final `payment_method`). `MarkPaymentRequestPaid` records whatever is still owed when no amount is given, rejects overpaying, and clears any pending payer report. A request with money recorded against it can't be cancelled, since a reissue would ask for the full amount again. This is bookkeeping, not the payments ledger [`decisions.md`](decisions.md) defers until Payup integrates a provider: no transaction ids, refunds or reconciliation.
 
 **Cancelling is a status change, not a delete — unlike `PreviewLink`.** `PaymentRequest::cancel()` sets `status = Cancelled` and keeps the row; the public page still loads and shows a cancelled state rather than 404ing. A `PreviewLink` is a rehearsal with no history value, so revoking it deletes the row outright. A `PaymentRequest` represents something that was actually asked for, so a bill's history should still show that it happened and was called off.
 
 A request always belongs to a bill today. The eventual merchant case (a business asking for money with no bill behind it) is the same entity with a nullable `bill_id`. See [issue #17](https://github.com/ShaneRich5/payup/issues/17).
 
+### PaymentRequestPayment
+
+One amount the owner recorded as received against a request, with an optional method. See "Payments are recorded, not processed" above.
+
 ### PaymentRequestReminder
 
-_(Not yet built.)_ One attempt to notify a recipient about a request — which channel (`sms` or `email`), whether it sent, whether delivery was confirmed, and the provider's message id. A request may have many, since reminders repeat over time; each reminder covers exactly one channel rather than bundling several into one record.
+One nudge to a payer about a request, on one channel: `email` (Payup emails the recipient their pay link via a Laravel notification — needs an email on the recipient, at most once a day per request) or `manual` (the owner copied a ready-made message from `PaymentRequest::reminderMessage()` to paste into the chat; the row records that they did). `sms` is reserved. `external_id` and `delivered_at` wait on a mail provider's message id and delivery webhook; production still uses the log mailer. A request may have many reminders; paid and cancelled ones are never reminded. The organizer's side is a weekly digest (`payup:send-outstanding-request-digests`, Mondays) of their requests outstanding for more than three days — one line per request, never a per-person total — which they can turn off (`users.wants_request_digest`, Settings › Notifications).
 
 ### PaymentRequestEvent
 
-_(Not yet built.)_ A single unified activity log for a payment request — `created`, `sent`, `viewed`, `reminder_sent`, `marked_paid`, `cancelled`, and so on — rather than a separate table per event type. `metadata` (JSON) carries whatever a given event type needs (IP, user agent, provider payload) without a schema change every time a new event is added. This table is for analytics and audit history; the request's current, efficiently queryable status stays on `PaymentRequest.status`.
+A single activity log for a payment request — `created`, `viewed`, `reported_paid`, `report_dismissed`, `payment_recorded`, `marked_paid`, `cancelled`, `reminder_sent` — written by the actions that change a request (`SendPaymentRequests`, `RecordPaymentRequestView`, `ReportPaymentRequestPaid`, `DismissPaymentReport`, `MarkPaymentRequestPaid`, `CancelPaymentRequest`, `SendPaymentRequestReminder`), each with an `actor` (owner, payer, system). `metadata` (JSON) carries what a given type needs (a method, an amount, a channel). Repeat views within an hour are one visit, not a new row. The current, queryable state stays on `PaymentRequest.status`.
+
+The owner sees each request's timeline on the bill page and the requests list; the payer never does. `ip_address` and `user_agent` are only recorded on events the payer causes on the public page, and `payup:scrub-payment-request-events` (daily) clears them after 90 days — the entry itself stays.
 
 ### Merchant (future)
 

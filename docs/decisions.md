@@ -17,7 +17,7 @@ A payment method is a user-entered provider plus a public handle or deep link. N
 A bill has its own totals; nothing sums a person's standing across bills. There is no "Alex owes you $34 overall" view, and adding one would change the data model substantially.
 
 **There is no separate payments/receipts ledger.**
-Whether a payment request has been paid lives on `PaymentRequest.status` (`pending` → `sent` → `viewed` → `partially_paid` / `paid`, or `cancelled`), not a dedicated `Receipt`/`Payment` table. This reverses an earlier decision in this file ("receipts are immutable") from the first schema, which introduced an immutable payment-proof entity before there was any payment processing to justify it. A real payments ledger is worth adding once Payup integrates a provider (Stripe, ACH) and needs transaction ids, refunds, and reconciliation — not before. See [`data-model.md`](data-model.md).
+Whether a payment request has been paid lives on `PaymentRequest.status` (`sent` → `viewed` → `reported_paid` → `partially_paid` / `paid`, or `cancelled`), not a dedicated `Receipt`/`Payment` table. The amounts the owner records as received (`payment_request_payments`, [#71](https://github.com/ShaneRich5/payup/issues/71)) are bookkeeping that status follows, not a ledger: no transaction ids, refunds or reconciliation. This reverses an earlier decision in this file ("receipts are immutable") from the first schema, which introduced an immutable payment-proof entity before there was any payment processing to justify it. A real payments ledger is worth adding once Payup integrates a provider (Stripe, ACH) and needs transaction ids, refunds, and reconciliation — not before. See [`data-model.md`](data-model.md).
 
 **A bill's totals are stored columns, recalculated on write — not derived on read.**
 This is the opposite of an earlier decision in this file. `subtotal_cents` and `total_cents` live directly on `Bill` and are recalculated by `Bill::recalculateTotals()` every time items, tax, or tip change, then saved. The tradeoff is explicit: every write path that touches a bill's items has to remember to call `recalculateTotals()`, or the stored total silently disagrees with the items. In exchange, a bill's own row is always a complete, queryable snapshot — the index page can list totals without loading every bill's items, and a `PaymentRequest`'s frozen `amount_cents` has something stable to be a snapshot _of_.
@@ -27,6 +27,12 @@ Accuracy is explicitly _not_ expected to be high. Manual correction is a normal 
 
 **No per-item OCR confidence scoring in the MVP.**
 All extracted items are presented identically and are equally editable. Possible later enhancement.
+
+**The scanned photo is kept, privately, and a rescan suggests rather than overwrites.**
+The photo is what the owner corrects against, so it is stored on a private disk and shown next to the bill form, rather than thrown away after OCR. A bill can't exist before its scan, so the photo first waits as a `ReceiptUpload` and is attached when the bill is saved. Unclaimed uploads are pruned after a day. The first scan of a new bill fills the empty form. Every later scan, and any rescan of a saved bill, is shown as a suggestion with three choices: replace my items, add as new lines, or keep mine. Overwriting hand edits without asking would punish the correcting that this flow expects.
+
+**OCR goes through the Laravel AI SDK, with an explicit fake driver kept alongside it.**
+The hand-written HTTP call to Anthropic and its JSON parsing were replaced by a `ReceiptReader` agent with a structured-output schema ([#29](https://github.com/ShaneRich5/payup/issues/29)). `OCR_DRIVER=fake` stays the default rather than relying on the SDK's test-only `Agent::fake()`: that guards development against accidental spend, and the SDK fake is still what tests of the real provider use.
 
 **Every table uses a ULID primary key, including `users`.**
 Bill, bill item, and recipient ids appear in URLs and shared split links, so a sequential integer would let anyone enumerate other people's bills and read the total count off the newest id — that part is a real security argument. `users.id` never appears in a URL, so switching it was a consistency choice, not a security one: every foreign key in the schema (`sessions.user_id`, `passkeys.user_id`, `bills.owner_id`, `recipients.owner_id`) now has a matching type on both sides, and there's one id format to reason about instead of two. `User` uses Laravel's `HasUlids` trait like every other model in the domain; Fortify, passkeys, and sessions needed no changes beyond the column type, since none of them assume an integer id.
@@ -95,7 +101,17 @@ This settles the open question that used to sit below. Item-level money follows 
 
 **Every send allocates the whole bill, then fills in only the missing requests.** Allocating just the recipients in the current batch handed each batch the entire tax/tip/fee pool and double-charged it ([#48](https://github.com/ShaneRich5/payup/issues/48)). `SendPaymentRequests` now allocates across everyone with items (the owner's own share included) and creates requests from that allocation for those without a live one. The lock is what makes this sound: the allocation can't move between batches, so a reissued request asks for exactly what the cancelled one did.
 
-**Payment requests never expire.** An ask for money a friend owes doesn't stop being owed after a deadline, and an expired link would only push the organizer into chasing people outside the app. `Expired` was removed from `PaymentRequestStatus`. The follow-up is reminders, for both the payer and the organizer ([#19](https://github.com/ShaneRich5/payup/issues/19)).
+**Payment requests never expire.** An ask for money a friend owes doesn't stop being owed after a deadline, and an expired link would only push the organizer into chasing people outside the app. `Expired` was removed from `PaymentRequestStatus`. Reminders replace it, for both sides ([#70](https://github.com/ShaneRich5/payup/issues/70)).
+
+**A request's history is one activity log, and the payer never sees it.** `payment_request_events` records every change from the actions that make it ([#69](https://github.com/ShaneRich5/payup/issues/69)), with the status column still the fast current state. Payer IP and user agent are kept only on public-page events, and only for 90 days: long enough to make sense of a dispute about whether a link was opened, short enough not to become a tracking record of someone with no account.
+
+**A payer saying "I've paid" is a claim, not a payment.** The public page only has the link to protect it, so the report moves a request to `reported_paid` and nothing more ([#67](https://github.com/ShaneRich5/payup/issues/67)); the owner confirms it by recording the payment or dismisses it. The method a payer can name is limited to the providers the owner accepts, and the endpoint is throttled per IP and token.
+
+**Partial payments are a table, and they freeze cancelling.** One row per amount received keeps "$20 now, the rest Friday" as history rather than a single overwritten number ([#71](https://github.com/ShaneRich5/payup/issues/71)). The frozen `amount_cents` never changes, overpaying is rejected, and a request with money against it can't be cancelled: a reissue would ask for the full amount again and lose what was paid.
+
+**The requests list shows totals per status, never per person.** `/payment-requests` lists every request across bills and can filter by person ([#72](https://github.com/ShaneRich5/payup/issues/72)), which is exactly where a running balance would creep in. So totals (still out, received) are only shown across everyone, and are dropped whenever a person filter is applied.
+
+**Reminders: email when there's an address, otherwise a message to copy.** Payup emails a payer their link at most once a day per request; without an email the owner copies a ready-made message, and that's recorded too, so the activity log shows the chase either way ([#70](https://github.com/ShaneRich5/payup/issues/70)). The organizer gets a weekly digest of requests outstanding for more than three days, opt-out in settings. Mail stays on the log mailer in production until a provider is chosen; nothing here needs a queue worker.
 
 **The payment-methods preview is private by default; sharing it is a separate, explicit action.**
 `/payment-methods/preview` shows the owner their own payment methods laid out the way a `PaymentRequest` page will look, with an editable placeholder amount and description — inspired by [owe.zone](https://timo.sh/owezone)'s single-link, all-payment-methods-at-once concept. It's built entirely from `PaymentMethod` data the owner already has, so it works before a single bill or payment request exists. Clicking **Share this preview** snapshots the currently entered amount/description into a `PreviewLink` at a public, unauthenticated URL — a real, working share link, not a mockup of one.
@@ -115,6 +131,26 @@ At phone width there's no room for a logo, three nav links, and an avatar in one
 
 **Payment providers are a closed enum; a user's first payment method becomes their default automatically.**
 `PaymentProvider` is a backed PHP enum (Venmo, PayPal.me, Cash App, Zelle, Other) rather than a free string, so an unrecognized provider is a validation error instead of silent junk in the column — the tradeoff is a code change to add a new provider, which is rare and cheap compared to the app not knowing what "Zele" (typo) means. The first payment method a user adds is marked default without being asked, because a brand-new account with zero payment methods and no default serves no one once they share a bill. `PaymentMethod::markAsDefault()` demotes the previous default inside a transaction. Deleting the current default does not auto-promote another — an explicit choice is better than the app guessing.
+
+**A request's link publishes payment methods only while there is something to pay.**
+`/pay/{token}` sends the owner's methods for a request that is sent, viewed (or, later, partly paid). Once it is paid or cancelled, the page still loads and shows its status, but the methods are left out. The link is the only thing protecting the page, and a settled ask has no reason to keep advertising someone's handles. See [#11](https://github.com/ShaneRich5/payup/issues/11).
+
+**Sending requests needs a payment method.**
+`SendPaymentRequests` refuses, with a validation error on `payment_methods`, while the owner has none. It sits in the action rather than the controller so the web and the API both enforce it. Without it, every payer would open a link with nothing to tap. See [#68](https://github.com/ShaneRich5/payup/issues/68).
+
+**Abuse limits are named rate limiters, per user for writes and per IP for public links.**
+Defined in `AppServiceProvider::configureRateLimiting()` ([#13](https://github.com/ShaneRich5/payup/issues/13)):
+
+| Limiter | Covers | Limit |
+| --- | --- | --- |
+| `public-links` | `/pay/{token}`, `/preview/{token}` | 60 a minute per IP overall, plus 15 misses (404s) a minute per IP |
+| `owner-writes` | payment-method and preview-link writes, web and API | 30 a minute per user |
+| `payment-requests` | send, mark paid, cancel, remind, dismiss a report, web and API | 30 a minute per user |
+| `payment-request-reports` | the payer's "I've paid" on `/pay/{token}` | 5 a minute per IP and link |
+| `receipt-scans` | OCR, web and API | 10 a minute per user |
+| `api-token`, `api-register` | API sign-in and sign-up | 5 a minute |
+
+The overall public allowance is generous because a whole table may open the same link from one restaurant's wifi. The 404 budget is what stops token guessing: once an IP spends it, that IP is shut out of every link until the minute resets.
 
 **A payment method's owner is checked in the controller, not the route.**
 `PaymentMethodController` uses implicit route model binding (any user's `PaymentMethod` resolves), then asserts `$paymentMethod->user_id === $request->user()->id` before acting, aborting with 404 rather than 403 — consistent with how a bill's ownership is checked elsewhere in this app. `Bill` has since moved to a `BillPolicy` (see below); payment methods, recipients and payment requests still check ownership in their controllers and should move to policies the same way.
@@ -158,8 +194,8 @@ Three choices worth recording:
 **How should a bill-level modifier, tax or tip be assigned to specific people?**
 Yes, eventually — kept in the backlog as [#28](https://github.com/ShaneRich5/payup/issues/28), bumped if another ticket needs it. The delivery fee belongs to whoever ordered delivery; the promo code was the organizer's. Until then the default stays: everything bill-level is spread proportionally to each person's items. The open part is the design — the goal is very flexible splitting of items, fees, discounts and general adjustments, and no shape has been settled yet. Adding it means a column or a join table on `bill_modifiers`, and a decision about what happens to the proportional share of everything else.
 
-**Which OCR provider?**
-Needs evaluating on accuracy against real receipts, cost per scan, and integration effort. Sits behind an adapter interface so the choice is reversible. — [issue #6](https://github.com/ShaneRich5/payup/issues/6)
+**Which OCR model, and is it accurate enough?**
+Claude through the Laravel AI SDK is wired up. Its accuracy, cost per scan and latency on real receipts still need a manual pass (`ANTHROPIC_OCR_MODEL` makes the model a config change). Sits behind an adapter interface so the choice is reversible. — [issue #6](https://github.com/ShaneRich5/payup/issues/6)
 
 **Keep the `devcorestudios.com` subdomain?**
 Or move the relaunch to a fresh deployment target.

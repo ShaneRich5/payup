@@ -37,8 +37,8 @@ return [
 
     'ocr' => [
         'driver' => env('OCR_DRIVER', 'fake'),
+        // The API key is read by the AI SDK from config/ai.php (ANTHROPIC_API_KEY).
         'anthropic' => [
-            'key' => env('ANTHROPIC_API_KEY'),
             'model' => env('ANTHROPIC_OCR_MODEL', 'claude-sonnet-5'),
         ],
     ],

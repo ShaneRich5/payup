@@ -6,6 +6,7 @@ use App\BillModifierCalculationType;
 use App\BillModifierOperation;
 use App\BillModifierStage;
 use App\Models\Bill;
+use App\Models\ReceiptUpload;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
@@ -65,7 +66,26 @@ class BillRequest extends FormRequest
             'modifiers.*.operation' => ['required', Rule::enum(BillModifierOperation::class)],
             'modifiers.*.stage_applied_to' => ['required', Rule::enum(BillModifierStage::class)],
             'modifiers.*.value' => ['required', 'numeric', 'min:0'],
+            // A scanned photo can be kept with a new bill; only the uploader's own.
+            'receipt_upload_id' => [
+                Rule::excludeIf($this->route('bill') instanceof Bill),
+                'nullable',
+                'ulid',
+                Rule::exists('receipt_uploads', 'id')->where('user_id', $this->user()?->id),
+            ],
         ];
+    }
+
+    /**
+     * The scanned photo to keep with a new bill, if one was sent.
+     */
+    public function receiptUpload(): ?ReceiptUpload
+    {
+        $id = $this->validated('receipt_upload_id');
+
+        return is_string($id)
+            ? $this->user()->receiptUploads()->find($id)
+            : null;
     }
 
     /**
@@ -170,6 +190,7 @@ class BillRequest extends FormRequest
             'modifiers.*.operation' => 'modifier direction',
             'modifiers.*.stage_applied_to' => 'modifier stage',
             'modifiers.*.value' => 'modifier value',
+            'receipt_upload_id' => 'receipt photo',
         ];
     }
 

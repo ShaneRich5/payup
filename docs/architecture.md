@@ -11,7 +11,7 @@ Laravel 13 (PHP 8.5)
     |
     +-- Actions / services  <-- all business logic lives here
     +-- Eloquent models
-    +-- OCR adapter  -----> external OCR provider (TBD)
+    +-- OCR adapter  -----> Laravel AI SDK -> Claude (vision, structured output)
 ```
 
 ## Business logic goes in actions, not controllers
@@ -33,7 +33,7 @@ So:
 
 Both call the same actions. The cost of this arrangement is maintaining two response shapes for overlapping features; the benefit is that neither client constrains the other. Pushing logic into actions early is what keeps that cost low.
 
-The API surface does not exist yet — it arrives with the mobile client. The important part today is that nothing blocks it.
+The API's first phase covers auth, the address book, payment methods, preview links and receipt scans. Bills, splits and payment requests come next. See [`api.md`](api.md).
 
 ## Typed routes via Wayfinder
 
@@ -43,9 +43,11 @@ Routes stay defined in PHP, and a renamed route becomes a TypeScript compile err
 
 ## OCR sits behind an adapter
 
-The OCR provider is not chosen yet, and the first choice will probably not be the last — accuracy, cost, and latency will all look different once run against real receipts.
+The first OCR provider will probably not be the last — accuracy, cost, and latency will all look different once run against real receipts.
 
-So OCR lives behind a single interface with one job: take an image, return candidate line items plus whatever tax and tip were printed on the receipt. The provider is swappable without touching the bill-creation flow, and it can be faked in tests so the suite never makes a network call or pays per request.
+So OCR lives behind a single interface (`App\Ocr\ReceiptOcrProvider`) with one job: take a photo stored on the receipts disk, return candidate line items plus whatever tax and tip were printed on the receipt. The provider is swappable without touching the bill-creation flow, and it can be faked in tests so the suite never makes a network call or pays per request.
+
+Today's implementation, `AiReceiptOcrProvider`, prompts a Laravel AI SDK agent (`App\Ai\Agents\ReceiptReader`) with the photo attached. The agent declares a structured-output schema, so the reply arrives as data rather than JSON text to parse, and asks Anthropic for low effort, because this is a fixed-shape extraction. The model is `ANTHROPIC_OCR_MODEL`. `OCR_DRIVER` chooses between it (`anthropic`) and `FakeReceiptOcrProvider` (`fake`, the default). The default is `fake` everywhere, so a local or CI run never spends money unless the driver is set on purpose. Tests of the real provider use `ReceiptReader::fake()`.
 
 OCR output is always treated as a _suggestion_. It flows into the editable line-item UI, never straight into a finalized bill.
 

@@ -4,7 +4,7 @@ namespace App\Actions;
 
 use App\Ocr\ReceiptLineItem;
 use App\Ocr\ReceiptOcrProvider;
-use Illuminate\Http\UploadedFile;
+use App\Ocr\ReceiptScanResult;
 
 class ScanReceipt
 {
@@ -13,17 +13,28 @@ class ScanReceipt
     }
 
     /**
-     * Read candidate line items, tax, and tip off a photographed receipt,
-     * shaped to drop straight into the bill form. Never authoritative — see
-     * docs/decisions.md's OCR entries.
+     * The provider's raw reading of a stored receipt photo, in integer cents.
+     * Never authoritative: see docs/decisions.md's OCR entries.
      *
-     * @return array{items: array<int, array{description: string, quantity: string, unit_price: string, modifiers: array<empty>}>, tax: string, tip: string}
+     * @param  string  $receiptPath  A path on the receipts disk.
      */
-    public function handle(UploadedFile $receipt): array
+    public function scan(string $receiptPath): ReceiptScanResult
     {
-        $result = $this->provider->scan($receipt->getRealPath());
+        return $this->provider->scan($receiptPath);
+    }
 
+    /**
+     * A reading shaped to drop straight into the web bill form, which works
+     * in decimal strings rather than cents. The merchant becomes the bill's
+     * name and the purchase date its date; an empty string means unread.
+     *
+     * @return array{title: string, occurred_on: string, items: array<int, array{description: string, quantity: string, unit_price: string, modifiers: array<empty>}>, tax: string, tip: string}
+     */
+    public function formValues(ReceiptScanResult $result): array
+    {
         return [
+            'title' => $result->merchantName ?? '',
+            'occurred_on' => $result->occurredOn ?? '',
             'items' => array_map(
                 fn (ReceiptLineItem $item): array => [
                     'description' => $item->description,

@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Laravel\Sanctum\HasApiTokens;
 
 /**
  * @property string $id
@@ -26,6 +27,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
+ * @property bool $wants_request_digest
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -34,7 +36,18 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 class User extends Authenticatable implements PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasUlids, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasApiTokens, HasFactory, HasUlids, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * A deleted account takes its receipt photos with it. The rows cascade in
+     * the database, but files on disk have to be removed here.
+     */
+    protected static function booted(): void
+    {
+        static::deleted(function (User $user): void {
+            ReceiptUpload::disk()->deleteDirectory(ReceiptUpload::directoryFor($user));
+        });
+    }
 
     /**
      * @return HasMany<Bill, $this>
@@ -92,6 +105,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Every request this user has sent, across all their bills.
+     *
+     * @return HasMany<PaymentRequest, $this>
+     */
+    public function paymentRequests(): HasMany
+    {
+        return $this->hasMany(PaymentRequest::class, 'owner_id');
+    }
+
+    /**
      * Shareable snapshots of this user's payment-methods preview.
      *
      * @return HasMany<PreviewLink, $this>
@@ -99,6 +122,16 @@ class User extends Authenticatable implements PasskeyUser
     public function previewLinks(): HasMany
     {
         return $this->hasMany(PreviewLink::class)->latest();
+    }
+
+    /**
+     * Receipt photos scanned but not yet attached to a bill.
+     *
+     * @return HasMany<ReceiptUpload, $this>
+     */
+    public function receiptUploads(): HasMany
+    {
+        return $this->hasMany(ReceiptUpload::class);
     }
 
     /**
@@ -112,6 +145,7 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'wants_request_digest' => 'boolean',
         ];
     }
 }

@@ -1,5 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { Plus, ScanLine } from 'lucide-react';
+import type { OnboardingState } from '@/components/getting-started-checklist';
+import GettingStartedChecklist from '@/components/getting-started-checklist';
 import { formatMoney } from '@/lib/utils';
 import { create, show } from '@/routes/bills';
 
@@ -56,7 +58,13 @@ function plural(count: number, singular: string, pluralForm: string): string {
     return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
-export default function BillsIndex({ bills }: { bills: BillSummary[] }) {
+export default function BillsIndex({
+    bills,
+    onboarding,
+}: {
+    bills: BillSummary[];
+    onboarding: OnboardingState;
+}) {
     const thisMonth = bills.filter((bill) => isThisMonth(bill.occurred_on));
     // A quiet month would read as a bare $0.00, so fall back to everything.
     const heroBills = thisMonth.length > 0 ? thisMonth : bills;
@@ -109,6 +117,8 @@ export default function BillsIndex({ bills }: { bills: BillSummary[] }) {
                     </div>
                 </section>
 
+                <GettingStartedChecklist onboarding={onboarding} />
+
                 <section className="flex flex-col gap-2.5">
                     <div className="flex items-baseline justify-between">
                         <h2 className="text-[17px] font-extrabold">Bills</h2>
@@ -121,9 +131,10 @@ export default function BillsIndex({ bills }: { bills: BillSummary[] }) {
 
                     {bills.length === 0 ? (
                         <div className="border-input flex flex-col items-center gap-1 rounded-xl border border-dashed px-6 py-10 text-center">
-                            <p className="font-bold">No bills yet</p>
+                            <p className="font-bold">Start a bill</p>
                             <p className="text-muted-foreground text-sm">
-                                Scan a receipt or type one in to split it.
+                                Scan a receipt or type one in, then pick who
+                                had what.
                             </p>
                         </div>
                     ) : (

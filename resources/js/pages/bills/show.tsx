@@ -7,6 +7,7 @@ import {
     Plus,
     Send,
     UserRound,
+    Wallet,
     X,
 } from 'lucide-react';
 import InputError from '@/components/input-error';
@@ -17,6 +18,7 @@ import type {
 } from '@/components/payment-request-row';
 import PaymentRequestRow from '@/components/payment-request-row';
 import PersonAvatar from '@/components/person-avatar';
+import ReceiptPhoto from '@/components/receipt-photo';
 import { statusDotClass } from '@/components/status-pill';
 import StickyFooter from '@/components/sticky-footer';
 import { Button } from '@/components/ui/button';
@@ -25,6 +27,7 @@ import { Label } from '@/components/ui/label';
 import { cn, formatMoney } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { edit } from '@/routes/bills';
+import { index as paymentMethodsIndex } from '@/routes/payment-methods';
 import { store as sendPaymentRequests } from '@/routes/bills/payment-requests';
 import {
     destroy as removeRecipient,
@@ -78,7 +81,9 @@ type BillDetail = {
     tip_cents: number;
     total_cents: number;
     is_locked: boolean;
+    receipt_url: string | null;
     can_send_requests: boolean;
+    owner_has_payment_methods: boolean;
     unassigned_cents: number;
     items: BillItem[];
     modifiers: BillModifier[];
@@ -86,7 +91,21 @@ type BillDetail = {
     payment_requests: PaymentRequestData[];
 };
 
-const statusOrder = ['paid', 'viewed', 'sent'] as const;
+const statusOrder = [
+    'paid',
+    'partially_paid',
+    'reported_paid',
+    'viewed',
+    'sent',
+] as const;
+
+const statusCountLabel: Record<(typeof statusOrder)[number], string> = {
+    paid: 'paid',
+    partially_paid: 'part paid',
+    reported_paid: 'say they paid',
+    viewed: 'viewed',
+    sent: 'sent',
+};
 
 // Built from the parts rather than `new Date(iso)`, which reads a date-only
 // string as UTC midnight and can land on the previous day.
@@ -177,9 +196,10 @@ export default function ShowBill({
         (total, request) => total + request.amount_cents,
         0,
     );
-    const collectedCents = activeRequests
-        .filter((request) => request.status === 'paid')
-        .reduce((total, request) => total + request.amount_cents, 0);
+    const collectedCents = activeRequests.reduce(
+        (total, request) => total + request.paid_cents,
+        0,
+    );
     const collectedPercent =
         requestedCents > 0
             ? Math.round((collectedCents / requestedCents) * 100)
@@ -222,17 +242,47 @@ export default function ShowBill({
             />
 
             <div className="flex flex-col gap-4">
-                <section className="flex flex-col gap-1 px-0.5">
-                    <span className="text-muted-foreground text-[13px] font-semibold">
-                        {formatDate(bill.occurred_on)}
-                    </span>
-                    <h1 className="text-[26px] leading-tight font-extrabold tracking-tight">
-                        {bill.title}
-                    </h1>
-                    <span className="font-mono text-[34px] leading-tight font-semibold tracking-tight">
-                        {formatMoney(bill.total_cents, bill.currency)}
-                    </span>
+                <section className="flex items-start justify-between gap-3 px-0.5">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <span className="text-muted-foreground text-[13px] font-semibold">
+                            {formatDate(bill.occurred_on)}
+                        </span>
+                        <h1 className="text-[26px] leading-tight font-extrabold tracking-tight">
+                            {bill.title}
+                        </h1>
+                        <span className="font-mono text-[34px] leading-tight font-semibold tracking-tight">
+                            {formatMoney(bill.total_cents, bill.currency)}
+                        </span>
+                    </div>
+                    {bill.receipt_url && (
+                        <ReceiptPhoto src={bill.receipt_url} />
+                    )}
                 </section>
+
+                {bill.can_send_requests &&
+                    !bill.owner_has_payment_methods && (
+                        <div
+                            role="status"
+                            className="bg-warning-soft flex items-start gap-2.5 rounded-lg px-3.5 py-3"
+                        >
+                            <Wallet className="mt-0.5 size-5 shrink-0" />
+                            <span className="flex flex-col gap-0.5">
+                                <span className="text-sm font-bold">
+                                    Add how people pay you first
+                                </span>
+                                <span className="text-muted-foreground text-[13px]">
+                                    Each request links to your payment methods.
+                                    Without one, there&apos;s nothing to tap.{' '}
+                                    <Link
+                                        href={paymentMethodsIndex()}
+                                        className="text-foreground font-semibold underline underline-offset-2"
+                                    >
+                                        Add a payment method
+                                    </Link>
+                                </span>
+                            </span>
+                        </div>
+                    )}
 
                 {bill.is_locked && (
                     <div
@@ -277,7 +327,7 @@ export default function ShowBill({
                                                 statusDotClass[status],
                                             )}
                                         />
-                                        {count} {status}
+                                        {count} {statusCountLabel[status]}
                                     </span>
                                 ))}
                             </span>
@@ -669,7 +719,15 @@ export default function ShowBill({
                         Assign items
                     </Button>
                 )}
-                {bill.can_send_requests ? (
+                {bill.can_send_requests &&
+                !bill.owner_has_payment_methods ? (
+                    <Button asChild size="lg">
+                        <Link href={paymentMethodsIndex()}>
+                            <Wallet />
+                            Add payment method
+                        </Link>
+                    </Button>
+                ) : bill.can_send_requests ? (
                     <Button size="lg" onClick={sendRequests}>
                         <Send />
                         {activeRequests.length === 0
