@@ -97,6 +97,7 @@ php artisan test --compact --filter=splitsEqually
 | [`docs/architecture.md`](docs/architecture.md) | How the web app, API, and future clients fit together |
 | [`docs/api.md`](docs/api.md)                   | The `/api/v1` JSON API for the mobile app: auth, endpoints, errors |
 | [`docs/decisions.md`](docs/decisions.md)       | Settled decisions and open questions                  |
+| [`docs/releasing.md`](docs/releasing.md)       | How changes ship to production, versioning, and tagging |
 
 ## Non-negotiables
 
