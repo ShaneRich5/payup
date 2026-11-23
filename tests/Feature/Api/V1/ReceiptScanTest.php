@@ -14,11 +14,13 @@ beforeEach(function () {
     Storage::fake(config('filesystems.receipts_disk'));
 });
 
-test('a scan returns candidate items, tax, and tip in cents, plus the photo reference', function () {
+test('a scan returns candidate items, tax, and tip in cents, the merchant and date, plus the photo reference', function () {
     app(ReceiptOcrProvider::class)->willReturn(new ReceiptScanResult(
         items: [new ReceiptLineItem(description: 'Cheeseburger', quantity: 2, unitPriceCents: 1295)],
         taxCents: 233,
         tipCents: null,
+        merchantName: 'Corner Diner',
+        occurredOn: '2026-11-20',
     ));
     Sanctum::actingAs(User::factory()->create());
 
@@ -34,6 +36,8 @@ test('a scan returns candidate items, tax, and tip in cents, plus the photo refe
             ],
             'tax_cents' => 233,
             'tip_cents' => null,
+            'merchant_name' => 'Corner Diner',
+            'occurred_on' => '2026-11-20',
         ],
     ]);
 });

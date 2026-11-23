@@ -9,7 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Candidate line items, tax, and tip read off a receipt. Suggestions only,
+ * Candidate line items, tax, tip, merchant and date read off a receipt. The
+ * merchant and date are null when unread. Suggestions only,
  * always meant to be corrected before a bill is saved. The photo itself is
  * kept as a pending upload, referenced by `receipt_upload_id`.
  *
@@ -39,6 +40,8 @@ class ReceiptScanResource extends JsonResource
             ),
             'tax_cents' => $this->resource->taxCents,
             'tip_cents' => $this->resource->tipCents,
+            'merchant_name' => $this->resource->merchantName,
+            'occurred_on' => $this->resource->occurredOn,
         ];
     }
 }
