@@ -96,6 +96,7 @@ php artisan test --compact --filter=splitsEqually
 | [`docs/split-math.md`](docs/split-math.md)     | How amounts, shares, and rounding are calculated      |
 | [`docs/architecture.md`](docs/architecture.md) | How the web app, API, and future clients fit together |
 | [`docs/decisions.md`](docs/decisions.md)       | Settled decisions and open questions                  |
+| [`docs/releasing.md`](docs/releasing.md)       | How changes ship to production, versioning, and tagging |
 
 ## Non-negotiables
 
