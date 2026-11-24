@@ -11,7 +11,7 @@ export function AppBottomNav() {
             aria-label="Primary"
             className="border-border bg-card fixed inset-x-0 bottom-0 z-10 border-t pb-[env(safe-area-inset-bottom)] sm:hidden"
         >
-            <div className="mx-auto grid max-w-2xl grid-cols-3 px-2 pt-1.5 pb-3">
+            <div className="mx-auto grid max-w-2xl grid-cols-4 px-2 pt-1.5 pb-3">
                 {primaryNavItems.map((item) => {
                     const isActive = item.matchPrefixes.some((prefix) =>
                         currentUrl.startsWith(prefix),

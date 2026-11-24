@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="theme-color"
+            media="(prefers-color-scheme: light)"
+            content="#F3F4F1"
+        />
+        <meta
+            name="theme-color"
+            media="(prefers-color-scheme: dark)"
+            content="#0D100E"
+        />
+        <title>You're offline - PayUp</title>
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <style>
+            :root {
+                --background: #f3f4f1;
+                --foreground: #111512;
+                --muted-foreground: #5b635d;
+                --primary: #0b6e4f;
+                --primary-foreground: #ffffff;
+                color-scheme: light dark;
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --background: #0d100e;
+                    --foreground: #edefeb;
+                    --muted-foreground: #9aa19b;
+                    --primary: #17855f;
+                }
+            }
+
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 24px 16px;
+                background: var(--background);
+                color: var(--foreground);
+                font-family:
+                    Manrope, ui-sans-serif, system-ui, -apple-system,
+                    'Segoe UI', sans-serif;
+                text-align: center;
+            }
+
+            main {
+                display: flex;
+                max-width: 320px;
+                flex-direction: column;
+                align-items: center;
+                gap: 12px;
+            }
+
+            .logo {
+                width: 56px;
+                height: 56px;
+                margin-bottom: 8px;
+            }
+
+            h1 {
+                margin: 0;
+                font-size: 22px;
+                font-weight: 800;
+                letter-spacing: -0.01em;
+            }
+
+            p {
+                margin: 0;
+                color: var(--muted-foreground);
+                font-size: 15px;
+                line-height: 1.5;
+            }
+
+            button {
+                margin-top: 12px;
+                height: 48px;
+                padding: 0 28px;
+                border: 0;
+                border-radius: 14px;
+                background: var(--primary);
+                color: var(--primary-foreground);
+                font: inherit;
+                font-size: 16px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+                <rect width="24" height="24" rx="5.4" fill="var(--primary)" />
+                <path
+                    d="M7 7h10M7 12h10M7 17h6"
+                    fill="none"
+                    stroke="#fff"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                />
+            </svg>
+            <h1>You're offline</h1>
+            <p>
+                PayUp needs a connection to load your bills. Check your signal
+                or Wi-Fi and try again.
+            </p>
+            <button type="button" onclick="location.reload()">Try again</button>
+        </main>
+        <script>
+            window.addEventListener('online', () => location.reload());
+        </script>
+    </body>
+</html>
