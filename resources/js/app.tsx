@@ -7,8 +7,10 @@ import AuthLayout from '@/layouts/auth-layout';
 import DetailLayout from '@/layouts/detail-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { initializeSentry } from '@/lib/sentry';
+import { registerServiceWorker } from '@/lib/service-worker';
 
 initializeSentry();
+registerServiceWorker();
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
