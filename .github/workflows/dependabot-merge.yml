@@ -51,6 +51,45 @@ jobs:
               batches = json.loads(gh("api", "--paginate", "--slurp", path))
               return [item for batch in batches for item in batch]
 
+          def object_pages(path, key, *, expected_sha=None):
+              batches = json.loads(gh("api", "--paginate", "--slurp", path))
+              if not isinstance(batches, list) or not batches:
+                  raise ValueError("missing status pages")
+              items = []
+              for batch in batches:
+                  if (not isinstance(batch, dict)
+                          or type(batch.get("total_count")) is not int
+                          or not isinstance(batch.get(key), list)
+                          or (expected_sha is not None and batch.get("sha") != expected_sha)):
+                      raise ValueError("invalid status page")
+                  items.extend(batch[key])
+              if any(batch["total_count"] != len(items) for batch in batches):
+                  raise ValueError("incomplete status results")
+              if any(not isinstance(item, dict) for item in items):
+                  raise ValueError("invalid status result")
+              return items
+
+          def revision_passed(sha):
+              commit_path = f"repos/{REPO}/commits/{sha}"
+              checks = object_pages(f"{commit_path}/check-runs?filter=latest&per_page=100", "check_runs")
+              statuses = object_pages(f"{commit_path}/status?per_page=100", "statuses", expected_sha=sha)
+              if not checks or any(
+                  check.get("head_sha") != sha
+                  or not isinstance(check.get("name"), str)
+                  or check.get("status") != "completed"
+                  or check.get("conclusion") != "success"
+                  for check in checks
+              ):
+                  return False
+              actions_passed = {
+                  check["name"] for check in checks
+                  if isinstance(check.get("app"), dict) and check["app"].get("slug") == "github-actions"
+              }
+              return set(REQUIRED).issubset(actions_passed) and all(
+                  isinstance(status.get("context"), str) and status.get("state") == "success"
+                  for status in statuses
+              )
+
           def eligible_commit(commit):
               if commit.get("author", {}).get("login") != BOT:
                   return False
@@ -79,22 +118,21 @@ jobs:
               if not commits or not all(eligible_commit(commit) for commit in commits):
                   print(f"PR #{number}: major, unclassified, or unverified change; manual review.")
                   continue
-              # Read checks from the PR's current revision; never rely on the triggering run alone.
+              # Read results for this exact revision via REST. The workflow token cannot
+              # query checkSuite.workflowRun through gh pr checks (GraphQL).
               try:
-                  check_output = gh("pr", "checks", str(number), "--repo", REPO,
-                                    "--json", "name,state,bucket")
-              except subprocess.CalledProcessError as error:
-                  # gh exits nonzero for pending or failed checks, while still returning JSON.
-                  check_output = error.output
-              checks = json.loads(check_output)
-              passed = {check["name"] for check in checks if check["state"] == "SUCCESS"}
-              if not set(REQUIRED).issubset(passed) or any(check["bucket"] != "pass" for check in checks):
+                  passed = revision_passed(sha)
+              except (subprocess.CalledProcessError, ValueError):
+                  print(f"PR #{number}: could not verify checks for {sha}; leaving it open.")
+                  continue
+              if not passed:
                   print(f"PR #{number}: waiting for every check to pass.")
                   continue
               current = api(f"repos/{REPO}/pulls/{number}")
               if current["state"] != "open" or current["draft"] or current["head"]["sha"] != sha:
                   continue
-              if current["base"]["ref"] != "main" or current["user"]["login"] != BOT:
+              if (current["base"]["ref"] != "main" or current["user"]["login"] != BOT
+                      or (current["head"].get("repo") or {}).get("full_name") != REPO):
                   continue
               # A concurrent push causes GitHub to reject this merge instead of merging untested code.
               result = subprocess.run(["gh", "pr", "merge", str(number), "--repo", REPO,
