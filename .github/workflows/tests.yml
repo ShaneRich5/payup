@@ -1,10 +1,11 @@
 name: tests
 
 on:
+  # Runs only on pushes to main or when started by hand from the Actions tab,
+  # to save Actions minutes. Pull requests no longer trigger it.
   push:
-    branches:
-      - main
-  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read

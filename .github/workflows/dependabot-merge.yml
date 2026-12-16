@@ -2,11 +2,9 @@
 name: Merge tested Dependabot updates
 
 on:
-  workflow_run:
-    workflows: [tests]
-    types: [completed]
-  schedule:
-    - cron: "23 * * * *"
+  # Manual only, to save Actions minutes. CI no longer runs on pull requests, so
+  # a Dependabot PR has no passing check until you start CI on its branch from
+  # the Actions tab. Then run this workflow by hand to merge the ones that pass.
   workflow_dispatch:
 
 permissions:
