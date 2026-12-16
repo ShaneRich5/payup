@@ -22,7 +22,7 @@ jobs:
           composer update
           'laravel/framework:13.46.0'
           'guzzlehttp/guzzle:8.6.4'
-          --with-dependencies --no-install --no-scripts --no-interaction
+          --with-dependencies --minimal-changes --no-install --no-scripts --no-interaction
       - name: Validate and audit resolved lock
         run: |
           composer validate --no-check-publish
