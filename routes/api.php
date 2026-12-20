@@ -33,6 +33,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::delete('auth/token', [AuthTokenController::class, 'destroy'])->name('auth.token.destroy');
         Route::get('me', [MeController::class, 'show'])->name('me');
+        Route::delete('me', [MeController::class, 'destroy'])->name('me.destroy');
 
         Route::apiResource('recipients', RecipientController::class)
             ->whereUlid('recipient');
