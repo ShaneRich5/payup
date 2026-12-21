@@ -16,8 +16,8 @@ The application code is in good shape for a small beta. Money is integer cents w
 | 2 | Scheduler never runs: receipt-photo prune, IP scrub, digests | blocker | owner (host config) | open (#139) |
 | 3 | Laravel Cloud environment not created; deploy docs describe Render | blocker | owner (account) | open (#37); runbook drafted below |
 | 4 | Backups are only Neon's restore window | blocker before real users | owner (plan) | open |
-| 5 | No security headers; pay links can leak through `Referer` to payment apps | should | code | **fixed in a PR** |
-| 6 | Sanctum tokens never expire | should | code | **fixed in a PR** |
+| 5 | No security headers; token pages cacheable and indexable | should | code | **fixed in #143** |
+| 6 | Sanctum tokens never expire | should | code | **fixed in #144** |
 | 7 | Registration is open to anyone with the URL (spends the OCR key) | should | owner decision + code | open |
 | 8 | Receipt photos keep EXIF (including GPS) and it is sent to the OCR provider | should | code | open |
 | 9 | OCR runs inline with no explicit timeout | should | code | open (#139 §5) |
@@ -52,7 +52,7 @@ The application code is in good shape for a small beta. Money is integer cents w
 - Ownership: bills and receipt uploads use policies; recipients, payment methods, payment requests and preview links use `abort_unless(owner === user, 404)`. `exists` rules are scoped by `user_id`. Covered by tests for cross-user access.
 - Rate limits: login, 2FA, passkeys, API token, register, receipt scans (10/min), owner writes, payment-request actions, public links (60/min, 15 misses/min per IP) and payer reports (5/min per IP and token).
 - Email verification is a Fortify feature, but `User` does not implement `MustVerifyEmail`, so unverified users are not blocked. Good while there is no mail.
-- **Should (6):** Sanctum tokens had `expiration => null`. Fixed in a PR: 90-day default, configurable, plus a daily `sanctum:prune-expired`. The mobile app must send people back to sign-in on a 401 (it does: see payup-mobile's readiness doc).
+- **Should (6):** Sanctum tokens had `expiration => null`. Fixed in #144: 90-day default (`SANCTUM_EXPIRATION`), plus a daily `sanctum:prune-expired`. The mobile app must send people back to sign-in on a 401 (it does: see payup-mobile's readiness doc).
 - **Should (7):** open registration. Anyone can sign up and run up to 10 scans a minute on the Anthropic key. Before sharing the URL widely: an invite code or allow-list, and a spend limit in the Anthropic Console.
 
 ## Guest and share links
@@ -64,7 +64,7 @@ What a signed-out payer gets at `pay/{token}`:
 - **Not shown:** the receipt photo (owner-only stream, `Gate::authorize('view')`), merchant, other recipients, the owner's email or other bills.
 - **Revocation:** cancelling a request removes its breakdown and handles, but the page still loads with the status. A preview link is revoked by deleting it (404 afterwards).
 - **Payer actions:** "I've paid" only records a report; it can never mark a request paid on its own.
-- **Gap (5):** no `Referrer-Policy`. Tapping a Venmo, PayPal or Cash App link from `pay/{token}` could send the full URL, token included, to that site. Fixed in a PR: `Referrer-Policy: strict-origin-when-cross-origin` everywhere, `no-referrer` plus `noindex` and `Cache-Control: no-store` on the token pages, and `X-Content-Type-Options`, `X-Frame-Options`, `Permissions-Policy` and HSTS (production, HTTPS only).
+- **Gap (5):** no security headers. The payment-method links already use `rel="noreferrer"`, but nothing else stopped the token-bearing URL leaking through `Referer`, shared caches or search engines. Fixed in #143: `Referrer-Policy: strict-origin-when-cross-origin` everywhere, `no-referrer` plus `noindex` and `Cache-Control: no-store` on the token pages, and `X-Content-Type-Options`, `X-Frame-Options`, `Permissions-Policy` and HSTS (production, HTTPS only).
 - **Nice (10):** payment request links have no expiry. That is deliberate (a payer may open the link weeks later), but a settled or cancelled link could stop resolving after, say, 90 days.
 - **Nice (11):** browser Sentry events carry the page URL. Strip `/pay/*` and `/preview/*` tokens in `beforeSend`.
 
@@ -92,7 +92,7 @@ What a signed-out payer gets at `pay/{token}`:
 ## Security headers and CSRF
 
 - CSRF: Laravel's default web middleware; the public `report-paid` form posts with the session's token.
-- Headers: none before this audit (gap 5, fixed in a PR).
+- Headers: none before this audit (gap 5, fixed in #143).
 - Content-Security-Policy: not added. Vite, Inertia and Sentry need a nonce-based policy; worth doing after the beta.
 
 ## Error monitoring
