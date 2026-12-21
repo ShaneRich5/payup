@@ -46,9 +46,13 @@ return [
     | considered expired. This will override any values set in the token's
     | "expires_at" attribute, but first-party sessions are not affected.
     |
+    | Mobile tokens last 90 days from sign-in by default, so a token left on a
+    | lost phone or in a backup stops working on its own. The app sends people
+    | back to sign-in on a 401. Set SANCTUM_EXPIRATION=0 to never expire.
+    |
     */
 
-    'expiration' => null,
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 60 * 24 * 90),
 
     /*
     |--------------------------------------------------------------------------
