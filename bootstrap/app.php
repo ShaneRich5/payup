@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -24,6 +25,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Render's load balancer terminates TLS; trusting it makes Laravel
         // build https:// URLs. Safe because the app is only reachable through it.
         $middleware->trustProxies(at: '*');
+
+        $middleware->append(AddSecurityHeaders::class);
 
         $middleware->web(append: [
             HandleAppearance::class,
