@@ -206,3 +206,22 @@ test('registering validates through the same rules as the web sign-up', function
         'device_name' => 'Pixel',
     ])->assertUnprocessable()->assertJsonValidationErrors(['email', 'password']);
 });
+
+test('a token stops working 90 days after it was issued', function () {
+    $user = User::factory()->create();
+    $token = $user->createToken('iPhone')->plainTextToken;
+
+    $this->travel(89)->days();
+    $this->withToken($token)->getJson(route('api.v1.me'))->assertOk();
+
+    $this->app['auth']->forgetGuards();
+
+    $this->travel(2)->days();
+    $this->withToken($token)->getJson(route('api.v1.me'))->assertUnauthorized();
+});
+
+test('expired tokens are pruned daily', function () {
+    $this->artisan('schedule:list')
+        ->expectsOutputToContain('sanctum:prune-expired --hours=24')
+        ->assertSuccessful();
+});

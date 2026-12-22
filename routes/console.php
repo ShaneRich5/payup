@@ -13,4 +13,8 @@ Artisan::command('inspire', function () {
 Schedule::command('model:prune', ['--model' => [ReceiptUpload::class]])->daily();
 
 Schedule::command('payup:scrub-payment-request-events')->daily();
+
+// API tokens past config('sanctum.expiration') are already rejected; this
+// deletes their rows a day later.
+Schedule::command('sanctum:prune-expired', ['--hours' => 24])->daily();
 Schedule::command('payup:send-outstanding-request-digests')->weeklyOn(1, '9:00');
