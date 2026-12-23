@@ -8,6 +8,7 @@ use App\Ocr\ReceiptOcrProvider;
 use App\Ocr\ReceiptScanResult;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
 
 beforeEach(function () {
     Storage::fake(config('filesystems.receipts_disk'));
@@ -149,4 +150,19 @@ test('deleting an account deletes its receipt photos', function () {
 
     $disk->assertMissing($mine);
     $disk->assertExists($theirs);
+});
+
+test('a provider connection timeout returns a recoverable validation error and keeps the photo private', function () {
+    $provider = Mockery::mock(ReceiptOcrProvider::class);
+    $provider->shouldReceive('scan')->once()->andThrow(
+        ProviderConnectionException::forProvider('anthropic'),
+    );
+    $this->app->instance(ReceiptOcrProvider::class, $provider);
+
+    $this->actingAs(User::factory()->create())->postJson(route('receipt-scans.store'), [
+        'receipt' => UploadedFile::fake()->image('receipt.jpg'),
+    ])->assertUnprocessable()->assertJsonValidationErrors('receipt')
+        ->assertJsonPath('errors.receipt.0', 'The receipt reader could not connect in time. Try again, or enter items by hand.');
+
+    Storage::disk(config('filesystems.receipts_disk'))->assertExists(ReceiptUpload::sole()->path);
 });

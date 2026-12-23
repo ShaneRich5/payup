@@ -19,7 +19,7 @@ use Laravel\Ai\Promptable;
  */
 #[Provider(Lab::Anthropic)]
 #[MaxTokens(4096)]
-#[Timeout(90)]
+#[Timeout(20)]
 class ReceiptReader implements Agent, HasProviderOptions, HasStructuredOutput
 {
     use Promptable;

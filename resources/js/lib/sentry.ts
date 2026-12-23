@@ -1,5 +1,19 @@
 import * as Sentry from '@sentry/react';
 
+/** Remove bearer links wherever the SDK includes them in its JSON payload. */
+export function redactShareTokens<T>(payload: T): T {
+    return JSON.parse(
+        JSON.stringify(payload, (_key, value: unknown) =>
+            typeof value === 'string'
+                ? value.replace(
+                      /\/(pay|preview)\/[^/?#\s"'<>]+/gi,
+                      '/$1/[redacted]',
+                  )
+                : value,
+        ),
+    ) as T;
+}
+
 /**
  * Start browser error reporting when a DSN is configured at build time.
  *
@@ -16,6 +30,10 @@ export function initializeSentry(): void {
 
     Sentry.init({
         dsn,
+        beforeSend: (event) => redactShareTokens(event),
+        beforeSendTransaction: (event) => redactShareTokens(event),
+        beforeSendSpan: (span) => redactShareTokens(span),
+        beforeBreadcrumb: (breadcrumb) => redactShareTokens(breadcrumb),
         environment:
             import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
         // The server's release name, so browser and server events match.

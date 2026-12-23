@@ -20,9 +20,9 @@ The application code is in good shape for a small beta. Money is integer cents w
 | 6 | Sanctum tokens never expire | should | code | **fixed in #144** |
 | 7 | Registration is open to anyone with the URL (spends the OCR key) | should | owner decision + code | open |
 | 8 | Receipt photos keep EXIF (including GPS) and it is sent to the OCR provider | should | code | open |
-| 9 | OCR runs inline with no explicit timeout | should | code | open (#139 §5) |
+| 9 | OCR runs inline; 20-second request timeout and recoverable connection errors | should | code | open (#139 §5) |
 | 10 | Public links never expire; preview links can only be deleted | nice | code | open |
-| 11 | Browser Sentry events include the `/pay/{token}` URL | nice | code | open |
+| 11 | Browser Sentry events include the `/pay/{token}` URL | nice | code | fixed: redact pay/preview paths in errors, transactions, spans and breadcrumbs |
 | 12 | Trusted-proxy setup must be re-checked on Laravel Cloud | should | owner + code | open |
 
 ## CI and checks
@@ -66,7 +66,7 @@ What a signed-out payer gets at `pay/{token}`:
 - **Payer actions:** "I've paid" only records a report; it can never mark a request paid on its own.
 - **Gap (5):** no security headers. The payment-method links already use `rel="noreferrer"`, but nothing else stopped the token-bearing URL leaking through `Referer`, shared caches or search engines. Fixed in #143: `Referrer-Policy: strict-origin-when-cross-origin` everywhere, `no-referrer` plus `noindex` and `Cache-Control: no-store` on the token pages, and `X-Content-Type-Options`, `X-Frame-Options`, `Permissions-Policy` and HSTS (production, HTTPS only).
 - **Nice (10):** payment request links have no expiry. That is deliberate (a payer may open the link weeks later), but a settled or cancelled link could stop resolving after, say, 90 days.
-- **Nice (11):** browser Sentry events carry the page URL. Strip `/pay/*` and `/preview/*` tokens in `beforeSend`.
+- **Fixed (11):** browser reporting redacts `/pay/*` and `/preview/*` tokens throughout errors, transactions, spans and breadcrumbs before sending.
 
 ## Money math
 
@@ -80,13 +80,13 @@ What a signed-out payer gets at `pay/{token}`:
 
 - Validation: `image` (no SVG), 10 MB. PHP limits are 20 MB per file and 24 MB per request.
 - Storage: private disk, per-user folder, random ULID file name, never publicly linked. Orphans are pruned daily **if the scheduler runs** (gap 2).
-- **Should (8):** EXIF, including GPS, is stored as uploaded and sent to the OCR provider. Strip it on upload (re-encode with GD or Imagick after checking which the image has), or at least on the clients. The mobile app re-encodes before upload (see its doc), the web upload does not.
+- **Should (8):** EXIF, including GPS, is stored as uploaded and sent to the OCR provider. Still open: the production Dockerfile installs neither GD nor Imagick. Re-encoding requires an image extension and orientation-aware handling across JPEG, PNG, GIF, BMP and WebP; do not silently discard orientation or narrow accepted formats. Strip it on upload once that runtime capability is provisioned, or at least on the clients. The mobile app re-encodes before upload (see its doc), the web upload does not.
 - R2 photos have no backup. Acceptable: a bill keeps its items without them.
 
 ## OCR and third-party keys
 
 - Claude through `laravel/ai`; `OCR_DRIVER=fake` everywhere except production, so tests and local runs never spend money.
-- **Should (9):** the scan runs inside the request (`QUEUE_CONNECTION=sync`) with no explicit timeout. Set one below the host's request limit and return a retryable error; queue it once a worker exists.
+- **Should (9):** the scan runs inside the request (`QUEUE_CONNECTION=sync`) with a 20-second per-request timeout (previously 90 seconds). Provider connection failures return a recoverable validation error; the browser offers retry or manual entry. Queue it once a worker exists. Confirm the host request limit exceeds this budget; SDK retries for rate limits/overload can add time.
 - **Owner:** set a monthly spend limit on the Anthropic key; rotate it if it was ever shared.
 
 ## Security headers and CSRF
