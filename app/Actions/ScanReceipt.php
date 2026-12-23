@@ -5,6 +5,8 @@ namespace App\Actions;
 use App\Ocr\ReceiptLineItem;
 use App\Ocr\ReceiptOcrProvider;
 use App\Ocr\ReceiptScanResult;
+use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
 
 class ScanReceipt
 {
@@ -20,7 +22,13 @@ class ScanReceipt
      */
     public function scan(string $receiptPath): ReceiptScanResult
     {
-        return $this->provider->scan($receiptPath);
+        try {
+            return $this->provider->scan($receiptPath);
+        } catch (ProviderConnectionException) {
+            throw ValidationException::withMessages([
+                'receipt' => 'The receipt reader could not connect in time. Try again, or enter items by hand.',
+            ]);
+        }
     }
 
     /**
