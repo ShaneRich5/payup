@@ -66,6 +66,9 @@ jobs:
       - name: Setup Application
         run: composer setup
 
+      - name: Test browser token redaction
+        run: node --test tests/Unit/sentry.test.mjs
+
       - name: Run Static Analysis (Larastan)
         run: vendor/bin/phpstan analyse --memory-limit=2G
 
