@@ -29,12 +29,12 @@ The application code is in good shape for a small beta. Money is integer cents w
 
 - `tests` workflow (Larastan, Pint, Pest with 80% coverage, Rector dry-run, `composer audit`, `npm audit --audit-level=high`) is **green on `main`** (`cd453bb`).
 - Since #138, workflows run only on pushes to `main` or by hand. Pull requests get no automatic checks, so a PR must be run by hand (Actions → tests → Run workflow → the PR's branch) before merge. **Should:** decide whether that saving is worth merging unchecked code; deploys start on merge (#3).
-- Dependency audits: `composer audit` and `npm audit` pass on `main`. The Dependabot gate fix (#136) and the Composer update (#137) have both merged, in the required order; there are no open PRs.
+- December 23 dependency audit: CommonMark 2.11.1 and es-toolkit 1.54.0 resolve newly reported advisories; both audits pass on the integration branch. The Dependabot gate fix (#136) and the Composer update (#137) have both merged, in the required order; dependency PRs are reviewed in the December 23 integration update.
 - Local checks need PHP 8.5 (`composer.json` requires `^8.5`).
 
 ## Secrets
 
-- History scanned with gitleaks 8.28.0 (checksum-verified release binary), 173 commits: two hits, both placeholders in `.claude/skills/.../config.md` and `.cursor/skills/.../config.md` (`<your-aws-secret>`). **No real secrets committed.**
+- History scanned with gitleaks 8.28.0 (checksum-verified release binary), 151 commits across all fetched refs on December 23: two hits, both placeholders in `.claude/skills/.../config.md` and `.cursor/skills/.../config.md` (`<your-aws-secret>`). **No real secrets committed.**
 - No `.env` is tracked; `.env.*.example` files hold empty secrets.
 - Production secrets live in the host's dashboard (`sync: false` in `render.yaml`).
 
