@@ -126,6 +126,17 @@ class Bill extends Model
     }
 
     /**
+     * Whether the owner has no other bills, which makes this their first.
+     */
+    public function isOwnersOnlyBill(): bool
+    {
+        return self::query()
+            ->where('owner_id', $this->owner_id)
+            ->whereKeyNot($this->getKey())
+            ->doesntExist();
+    }
+
+    /**
      * Recalculate the stored money columns from the current items and
      * modifiers. Totals are stored rather than derived so a finalized bill
      * keeps the figures it was sent with, but that means every write path has

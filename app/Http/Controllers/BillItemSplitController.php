@@ -27,6 +27,7 @@ class BillItemSplitController extends Controller
         $found = $bill->load('items.splits', 'recipients', 'paymentRequests');
 
         return Inertia::render('bills/splits', [
+            'is_first_bill' => $found->isOwnersOnlyBill(),
             'bill' => [
                 'id' => $found->id,
                 'title' => $found->title,

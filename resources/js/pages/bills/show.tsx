@@ -21,9 +21,11 @@ import PersonAvatar from '@/components/person-avatar';
 import ReceiptPhoto from '@/components/receipt-photo';
 import { statusDotClass } from '@/components/status-pill';
 import StickyFooter from '@/components/sticky-footer';
+import TourButton from '@/components/tour-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useBillTour } from '@/hooks/use-bill-tour';
 import { cn, formatMoney } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { edit } from '@/routes/bills';
@@ -174,9 +176,11 @@ function TotalsRow({
 export default function ShowBill({
     bill,
     providers,
+    is_first_bill: isFirstBill,
 }: {
     bill: BillDetail;
     providers: ProviderOption[];
+    is_first_bill: boolean;
 }) {
     const preTotalModifiers = bill.modifiers.filter(
         (modifier) => modifier.stage_applied_to === 'pre_total',
@@ -213,6 +217,17 @@ export default function ShowBill({
         }))
         .filter(({ count }) => count > 0);
 
+    // Without a payment method the page already says what to do first, so the
+    // sending tip waits until the button it points at is there.
+    const nextTour = !bill.can_send_requests
+        ? 'bill'
+        : bill.owner_has_payment_methods
+          ? 'send'
+          : null;
+    const startTour = useBillTour(
+        isFirstBill && !bill.is_locked ? nextTour : null,
+    );
+
     const sendRequests = () => {
         router.post(
             sendPaymentRequests.url(bill.id),
@@ -230,13 +245,16 @@ export default function ShowBill({
                 backLabel="Back to bills"
                 action={
                     bill.is_locked ? undefined : (
-                        <Button
-                            asChild
-                            variant="outline"
-                            className="rounded-full px-4"
-                        >
-                            <Link href={edit(bill.id)}>Edit bill</Link>
-                        </Button>
+                        <div className="flex items-center gap-1">
+                            <TourButton onClick={() => startTour('bill')} />
+                            <Button
+                                asChild
+                                variant="outline"
+                                className="rounded-full px-4"
+                            >
+                                <Link href={edit(bill.id)}>Edit bill</Link>
+                            </Button>
+                        </div>
                     )
                 }
             />
@@ -502,7 +520,10 @@ export default function ShowBill({
                             </div>
                         )}
 
-                    <div className="bg-card overflow-hidden rounded-xl border">
+                    <div
+                        data-tour="people"
+                        className="bg-card overflow-hidden rounded-xl border"
+                    >
                         {bill.recipients.length === 0 ? (
                             <p className="text-muted-foreground px-4 py-4 text-sm">
                                 Nobody on this bill yet. Add who you're
@@ -711,11 +732,21 @@ export default function ShowBill({
 
             <StickyFooter className="grid grid-cols-2 gap-2.5">
                 {bill.recipients.length > 0 ? (
-                    <Button asChild variant="outline" size="lg">
+                    <Button
+                        asChild
+                        variant="outline"
+                        size="lg"
+                        data-tour="assign"
+                    >
                         <Link href={billSplits(bill.id)}>Assign items</Link>
                     </Button>
                 ) : (
-                    <Button variant="outline" size="lg" disabled>
+                    <Button
+                        variant="outline"
+                        size="lg"
+                        data-tour="assign"
+                        disabled
+                    >
                         Assign items
                     </Button>
                 )}
@@ -728,7 +759,7 @@ export default function ShowBill({
                         </Link>
                     </Button>
                 ) : bill.can_send_requests ? (
-                    <Button size="lg" onClick={sendRequests}>
+                    <Button size="lg" data-tour="send" onClick={sendRequests}>
                         <Send />
                         {activeRequests.length === 0
                             ? 'Send requests'

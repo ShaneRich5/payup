@@ -11,13 +11,19 @@ import {
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
 import ReceiptPhoto from '@/components/receipt-photo';
+import TourButton from '@/components/tour-button';
 import { Button } from '@/components/ui/button';
+import { useBillTour } from '@/hooks/use-bill-tour';
 import { useReceiptScan } from '@/hooks/use-receipt-scan';
 import { dashboard } from '@/routes';
 import { store } from '@/routes/bills';
 import { rescan as rescanUpload } from '@/routes/receipt-scans';
 
-export default function CreateBill() {
+export default function CreateBill({
+    is_first_bill: isFirstBill,
+}: {
+    is_first_bill: boolean;
+}) {
     const { url } = usePage();
     const fileInput = useRef<HTMLInputElement>(null);
     const { scanning, error, scan, rescan } = useReceiptScan();
@@ -51,6 +57,9 @@ export default function CreateBill() {
     // Forces BillForm to remount with new initialValues for the first scan —
     // its own useForm() only reads initialValues on first render.
     const [formKey, setFormKey] = useState(0);
+
+    const tour = hasScanned ? 'review' : isScanOpen ? 'scan' : 'manual';
+    const startTour = useBillTour(isFirstBill ? tour : null);
 
     // Object URLs aren't garbage collected automatically — revoke the
     // previous one whenever it's replaced or this page unmounts.
@@ -125,6 +134,7 @@ export default function CreateBill() {
                         ? 'Fix anything that was misread'
                         : 'Scan a receipt or type the items in'
                 }
+                action={<TourButton onClick={() => startTour(tour)} />}
             />
 
             <input
@@ -144,7 +154,10 @@ export default function CreateBill() {
 
             {isScanOpen ? (
                 <section className="mb-4 flex flex-col gap-3.5">
-                    <div className="border-input flex min-h-28 items-center justify-between gap-3 rounded-xl border border-dashed bg-[repeating-linear-gradient(135deg,var(--divider)_0_10px,transparent_10px_20px)] p-4">
+                    <div
+                        data-tour="scan"
+                        className="border-input flex min-h-28 items-center justify-between gap-3 rounded-xl border border-dashed bg-[repeating-linear-gradient(135deg,var(--divider)_0_10px,transparent_10px_20px)] p-4"
+                    >
                         {receiptPreviewUrl ? (
                             <ReceiptPhoto src={receiptPreviewUrl} />
                         ) : (
@@ -210,6 +223,7 @@ export default function CreateBill() {
             ) : (
                 <button
                     type="button"
+                    data-tour="scan"
                     onClick={() => setIsScanOpen(true)}
                     className="text-primary mb-4 flex h-10 items-center gap-1.5 text-sm font-bold"
                 >

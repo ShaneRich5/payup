@@ -7,7 +7,9 @@ import SplitEditorDialog, {
     splitModeOf,
 } from '@/components/split-editor-dialog';
 import StickyFooter from '@/components/sticky-footer';
+import TourButton from '@/components/tour-button';
 import { Button } from '@/components/ui/button';
+import { useBillTour } from '@/hooks/use-bill-tour';
 import { cn, formatMoney } from '@/lib/utils';
 import { show as showBill } from '@/routes/bills';
 import { update as updateSplits } from '@/routes/bills/items/splits';
@@ -43,11 +45,19 @@ type SplitBill = {
     recipients: SplitRecipient[];
 };
 
-export default function BillSplits({ bill }: { bill: SplitBill }) {
+export default function BillSplits({
+    bill,
+    is_first_bill: isFirstBill,
+}: {
+    bill: SplitBill;
+    is_first_bill: boolean;
+}) {
     const [activeId, setActiveId] = useState<string | null>(
         bill.recipients[0]?.id ?? null,
     );
     const [editingItemId, setEditingItemId] = useState<string | null>(null);
+    const canAssign = bill.recipients.length > 0 && !bill.is_locked;
+    const startTour = useBillTour(isFirstBill && canAssign ? 'assign' : null);
     const editingItem = bill.items.find((item) => item.id === editingItemId);
 
     // Whatever an item's splits don't cover is the owner's: a whole unassigned
@@ -180,6 +190,11 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                 backLabel="Back to bill"
                 title="Assign items"
                 description={`${bill.title} · items only, before tax & tip`}
+                action={
+                    canAssign && (
+                        <TourButton onClick={() => startTour('assign')} />
+                    )
+                }
             />
 
             {bill.recipients.length === 0 ? (
@@ -216,6 +231,7 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                     <div
                         role="group"
                         aria-label="Who are you assigning for?"
+                        data-tour="person"
                         className="grid grid-cols-4 gap-2"
                     >
                         {bill.recipients.map((recipient) => {
@@ -269,7 +285,7 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                     </div>
 
                     <ul className="flex flex-col gap-2">
-                        {bill.items.map((item) => {
+                        {bill.items.map((item, index) => {
                             const isActiveAssigned = item.splits.some(
                                 (split) => split.recipient_id === activeId,
                             );
@@ -278,6 +294,9 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                                 <li key={item.id} className="flex gap-1.5">
                                     <button
                                         type="button"
+                                        data-tour={
+                                            index === 0 ? 'item' : undefined
+                                        }
                                         onClick={() => toggle(item)}
                                         aria-pressed={isActiveAssigned}
                                         disabled={bill.is_locked}
@@ -348,6 +367,11 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                                             type="button"
                                             variant="outline"
                                             size="icon"
+                                            data-tour={
+                                                index === 0
+                                                    ? 'uneven'
+                                                    : undefined
+                                            }
                                             className="h-auto min-h-16 w-11 shrink-0 rounded-xl"
                                             onClick={() =>
                                                 setEditingItemId(item.id)
@@ -387,6 +411,7 @@ export default function BillSplits({ bill }: { bill: SplitBill }) {
                 {bill.recipients.length > 0 && (
                     <div
                         role="status"
+                        data-tour="unclaimed"
                         className={cn(
                             'flex h-11 items-center justify-between rounded-lg px-3.5 text-sm font-bold',
                             unassignedCents > 0

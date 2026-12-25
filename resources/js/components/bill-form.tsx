@@ -360,6 +360,7 @@ export function BillForm({
                     {data.items.map((item, index) => (
                         <li
                             key={index}
+                            data-tour={index === 0 ? 'items' : undefined}
                             className="border-divider flex flex-col gap-1 border-t py-1.5 pr-1.5 pl-3"
                         >
                             <div className="grid grid-cols-[1fr_3rem_6rem_auto] items-start gap-1.5">
@@ -573,7 +574,7 @@ export function BillForm({
                 </button>
             </section>
 
-            <section className="grid grid-cols-2 gap-2.5">
+            <section data-tour="tax-tip" className="grid grid-cols-2 gap-2.5">
                 <div className="bg-card flex flex-col gap-1 rounded-lg border px-3.5 py-3">
                     <Label
                         htmlFor="tax"
@@ -899,7 +900,12 @@ export function BillForm({
             </section>
 
             <StickyFooter>
-                <Button type="submit" size="lg" disabled={processing}>
+                <Button
+                    type="submit"
+                    size="lg"
+                    data-tour="save"
+                    disabled={processing}
+                >
                     {processing ? 'Saving...' : submitLabel}
                 </Button>
                 <span className="text-muted-foreground text-center text-xs">

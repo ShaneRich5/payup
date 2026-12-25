@@ -50,6 +50,8 @@ That asymmetry sets the design priority. The organizer is invested and will forg
 
 **Steering a new account:** the bills list opens with a three-step "Get set up" checklist (add a payment method, add people, start a bill). Each step ticks itself off when its data exists, and the card disappears once all three are done. Empty states on each page point at the next step. Requests can't be sent until the owner has a payment method, so a payer never lands on a page with nothing to tap ([#68](https://github.com/ShaneRich5/payup/issues/68)).
 
+**Walking through the first bill:** while an account has no other bill, short Driver.js tours start by themselves on `/bills/create`, `/bills/{bill}` and `/bills/{bill}/splits`: scan, fix the items, add people, assign, send. Each runs once per browser (remembered in `localStorage`, not on the account), and closing one with its × ends all of them. **Show me around** in each page's header replays that page's tour on any unlocked bill. The copy lives in `resources/js/lib/bill-tour.ts`.
+
 ## Journey 2 — The main loop, dinner to paid
 
 1. **Enter the bill** — `/bills/create`. Photograph the receipt or type the items. Extracted items are always editable; correcting them is the expected path, not a failure. Tap the photo to check them against it; a rescan offers its result as a suggestion. Tax and tip are flat amounts read off the receipt. The first scan also names the bill after the merchant and dates it from the receipt; a rescan never changes either. Per-item extras and bill-level fees or promos can be added here.

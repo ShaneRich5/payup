@@ -1,0 +1,95 @@
+/* Driver.js popovers in Payup's colors, type and tap sizes. */
+.driver-popover.tour-popover {
+    --driver-popover-font-family: var(--font-sans);
+
+    box-sizing: border-box;
+    width: min(20rem, calc(100vw - 2rem));
+    max-width: none;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 4px);
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
+
+.tour-popover .driver-popover-title {
+    padding-right: 2rem;
+    font-size: 1rem;
+    font-weight: 800;
+    line-height: 1.35;
+}
+
+.tour-popover .driver-popover-description {
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+}
+
+.tour-popover .driver-popover-progress-text {
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+}
+
+.tour-popover .driver-popover-close-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+    color: var(--muted-foreground);
+    line-height: 2.75rem;
+}
+
+.tour-popover .driver-popover-close-btn:hover,
+.tour-popover .driver-popover-close-btn:focus-visible {
+    color: var(--popover-foreground);
+}
+
+.tour-popover .driver-popover-footer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-color: transparent;
+    border-radius: var(--radius);
+    background-color: transparent;
+    color: var(--popover-foreground);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.tour-popover .driver-popover-footer-btn:hover,
+.tour-popover .driver-popover-footer-btn:focus-visible {
+    background-color: var(--accent);
+}
+
+.tour-popover .driver-popover-next-btn {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+}
+
+.tour-popover .driver-popover-next-btn:hover,
+.tour-popover .driver-popover-next-btn:focus-visible {
+    background-color: color-mix(in oklab, var(--primary) 90%, transparent);
+}
+
+.tour-popover .driver-popover-close-btn:focus-visible,
+.tour-popover .driver-popover-footer-btn:focus-visible {
+    outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
+    outline-offset: 1px;
+}
+
+.tour-popover .driver-popover-arrow-side-top {
+    border-top-color: var(--popover);
+}
+
+.tour-popover .driver-popover-arrow-side-right {
+    border-right-color: var(--popover);
+}
+
+.tour-popover .driver-popover-arrow-side-bottom {
+    border-bottom-color: var(--popover);
+}
+
+.tour-popover .driver-popover-arrow-side-left {
+    border-left-color: var(--popover);
+}

@@ -65,9 +65,12 @@ class BillController extends Controller
     /**
      * Show the form for entering a bill by hand.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('bills/create');
+        return Inertia::render('bills/create', [
+            // The walkthrough starts by itself on someone's first bill only.
+            'is_first_bill' => $request->user()->bills()->doesntExist(),
+        ]);
     }
 
     /**
@@ -105,6 +108,7 @@ class BillController extends Controller
             ->pluck('recipient_id');
 
         return Inertia::render('bills/show', [
+            'is_first_bill' => $found->isOwnersOnlyBill(),
             'bill' => [
                 'id' => $found->id,
                 'title' => $found->title,

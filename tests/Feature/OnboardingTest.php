@@ -75,3 +75,29 @@ test('adding yourself to a bill does not count as adding people', function () {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('onboarding.has_recipient', false));
 });
+
+test('starting a bill says whether it is the first', function (int $existingBills, bool $isFirstBill) {
+    $user = User::factory()->has(Bill::factory()->count($existingBills))->create();
+
+    $this->actingAs($user)->get(route('bills.create'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('is_first_bill', $isFirstBill));
+})->with([
+    'no bills yet' => [0, true],
+    'already has one' => [1, false],
+]);
+
+test('an only bill counts as the first, whatever other people have', function (string $routeName) {
+    $bill = Bill::factory()->create();
+    Bill::factory()->create();
+
+    $this->actingAs($bill->owner)->get(route($routeName, $bill))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('is_first_bill', true));
+
+    Bill::factory()->for($bill->owner, 'owner')->create();
+
+    $this->actingAs($bill->owner)->get(route($routeName, $bill))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('is_first_bill', false));
+})->with(['bills.show', 'bills.splits.index']);
