@@ -1,51 +1,53 @@
 version: 2
-updates:
-  # PHP Dependencies
-  - package-ecosystem: "composer"
-    directory: "/"
+
+# One pull request a week covers every ecosystem below. Security updates aren't
+# part of the group: Dependabot opens those separately, as soon as they're needed.
+multi-ecosystem-groups:
+  weekly-updates:
     schedule:
       interval: "weekly"
       day: "monday"
       time: "08:00"
-    open-pull-requests-limit: 5
-    reviewers:
+    assignees:
       - "ShaneRich5"
     labels:
       - "dependencies"
-      - "php"
     commit-message:
       prefix: "chore(deps)"
-      prefix-development: "chore(deps-dev)"
+
+# Major versions are ignored because dependabot-merge.yml skips a pull request
+# that contains one, which would hold back the whole group. Upgrade those by hand.
+updates:
+  # PHP Dependencies
+  - package-ecosystem: "composer"
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
+    labels:
+      - "php"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # JavaScript Dependencies
   - package-ecosystem: "npm"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "08:15"
-    open-pull-requests-limit: 5
-    reviewers:
-      - "ShaneRich5"
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
     labels:
-      - "dependencies"
       - "javascript"
-    commit-message:
-      prefix: "chore(deps)"
-      prefix-development: "chore(deps-dev)"
     versioning-strategy: "increase-if-necessary"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "08:30"
-    reviewers:
-      - "ShaneRich5"
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
     labels:
-      - "dependencies"
       - "ci-cd"
-    commit-message:
-      prefix: "chore(ci)"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
