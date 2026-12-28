@@ -31,7 +31,9 @@ The first tagged release is `v0.1.0`: the MVP batch (#110). While the version is
 
 ## Tagging a release
 
-Tag the commit that's live, which is the head of `main` once the deploy finishes:
+In Claude Code, `/tag-release` does all of this. It reads the version and commit production is serving, checks `/up` and Sentry, then tags, pushes and writes the release notes. The skill lives in `.ai/skills/tag-release/`; run `php artisan boost:update` after editing it, so every agent's copy matches.
+
+To do it by hand, tag the commit that's live, which is the head of `main` once the deploy finishes:
 
 ```sh
 git switch main && git pull
