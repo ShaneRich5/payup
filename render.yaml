@@ -6,9 +6,9 @@ services:
     name: payup
     runtime: docker
     dockerfilePath: ./Dockerfile
-    # Free sleeps after 15 idle minutes (about a minute to wake) and can't run a
-    # pre-deploy command, so the image migrates on start. Starter stays awake.
-    plan: free
+    # Paid. Free sleeps after 15 idle minutes, so the mobile app's first request
+    # took about a minute and the scheduler below couldn't run.
+    plan: starter
     # Closest to Neon's us-east-1; every page makes several queries.
     region: virginia
     branch: main
@@ -47,8 +47,31 @@ services:
       # No worker process yet, so run jobs inline rather than queue them forever.
       - key: QUEUE_CONNECTION
         value: sync
+      # Runs routes/console.php's scheduled jobs inside this container.
+      - key: RUN_SCHEDULER
+        value: "true"
+      # Resend over SMTP. 2465 is its implicit-TLS port that Render's free plan
+      # doesn't block, so mail survives a downgrade.
       - key: MAIL_MAILER
-        value: log
+        value: smtp
+      - key: MAIL_SCHEME
+        value: smtps
+      - key: MAIL_HOST
+        value: smtp.resend.com
+      - key: MAIL_PORT
+        value: "2465"
+      - key: MAIL_USERNAME
+        value: resend
+      # A Resend API key with sending access only.
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM_ADDRESS
+        value: payup@devcorestudios.com
+      - key: MAIL_FROM_NAME
+        value: PayUp
+      # Needed to sign up on the web or in the app. Blank lets anyone in.
+      - key: REGISTRATION_INVITE_CODE
+        sync: false
       - key: OCR_DRIVER
         value: anthropic
       - key: ANTHROPIC_API_KEY

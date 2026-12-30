@@ -114,4 +114,17 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Registration Invite Code
+    |--------------------------------------------------------------------------
+    |
+    | When set, signing up on the web or through the API needs this code. Leave
+    | it blank to let anyone sign up. The web form has no rate limit of its
+    | own, so use a long random value rather than a word.
+    |
+    */
+
+    'invite_code' => env('REGISTRATION_INVITE_CODE'),
+
 ];

@@ -24,7 +24,7 @@ class RegisterController extends Controller
             'device_name' => ['required', 'string', 'max:255'],
         ]);
 
-        $user = $createNewUser->create($request->only(['name', 'email', 'password', 'password_confirmation']));
+        $user = $createNewUser->create($request->only(['name', 'email', 'password', 'password_confirmation', 'invite_code']));
 
         event(new Registered($user));
 
