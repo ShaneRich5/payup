@@ -20,8 +20,15 @@ export function redactShareTokens<T>(payload: T): T {
  * Without `VITE_SENTRY_DSN` this is a no-op, so local builds and CI never
  * report. Default PII is off and there is no session replay: the pay page
  * shows people's payment handles, which should not leave the browser.
+ *
+ * Also a no-op during server-side rendering, where there is no page to read
+ * the release from. Laravel reports server errors itself.
  */
 export function initializeSentry(): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
     const dsn = import.meta.env.VITE_SENTRY_DSN;
 
     if (!dsn) {
