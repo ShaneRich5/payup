@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { redactShareTokens } from '../../resources/js/lib/sentry.ts';
+import { initializeSentry, redactShareTokens } from '../../resources/js/lib/sentry.ts';
 
 test('redacts bearer links across error, navigation, request and span payloads', () => {
     const payload = {
@@ -20,4 +20,9 @@ test('redacts bearer links across error, navigation, request and span payloads',
     assert.equal(result.breadcrumbs[0].data.to, '/bills');
     assert.equal(result.count, 2);
     assert.equal(payload.transaction, '/preview/transaction-token');
+});
+
+test('does nothing when rendered on the server, where there is no window', () => {
+    assert.equal(typeof window, 'undefined');
+    assert.doesNotThrow(() => initializeSentry());
 });
