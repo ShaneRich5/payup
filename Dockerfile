@@ -66,7 +66,8 @@ COPY --from=build /app/bootstrap/cache ./bootstrap/cache
 COPY --from=build /app/public/build ./public/build
 
 ENV PORT=8000 \
-    RUN_MIGRATIONS=true
+    RUN_MIGRATIONS=true \
+    RUN_SCHEDULER=false
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
@@ -75,4 +76,6 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 # Config is cached at start, not build, because env vars only exist at runtime.
 # Migrations run here because Render's pre-deploy command needs a paid plan;
 # set RUN_MIGRATIONS=false once there is more than one instance.
-CMD ["sh", "-c", "php artisan optimize && if [ \"$RUN_MIGRATIONS\" = true ]; then php artisan migrate --force; fi && exec frankenphp php-server --root public --listen \":${PORT}\""]
+# RUN_SCHEDULER=true also runs Laravel's scheduler in the background, restarted
+# if it ever exits. It only works on a host that keeps the container awake.
+CMD ["sh", "-c", "php artisan optimize && if [ \"$RUN_MIGRATIONS\" = true ]; then php artisan migrate --force; fi && if [ \"$RUN_SCHEDULER\" = true ]; then (while true; do php artisan schedule:work; sleep 5; done) & fi && exec frankenphp php-server --root public --listen \":${PORT}\""]

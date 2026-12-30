@@ -11,9 +11,10 @@ import { store } from '@/routes/register';
 
 type Props = {
     passwordRules: string;
+    requiresInviteCode: boolean;
 };
 
-export default function Register({ passwordRules }: Props) {
+export default function Register({ passwordRules, requiresInviteCode }: Props) {
     return (
         <>
             <Head title="Register" />
@@ -90,10 +91,28 @@ export default function Register({ passwordRules }: Props) {
                                 />
                             </div>
 
+                            {requiresInviteCode && (
+                                <div className="grid gap-2">
+                                    <Label htmlFor="invite_code">
+                                        Invite code
+                                    </Label>
+                                    <Input
+                                        id="invite_code"
+                                        type="text"
+                                        required
+                                        tabIndex={5}
+                                        autoComplete="off"
+                                        name="invite_code"
+                                        placeholder="From the person who invited you"
+                                    />
+                                    <InputError message={errors.invite_code} />
+                                </div>
+                            )}
+
                             <Button
                                 type="submit"
                                 className="mt-2 w-full"
-                                tabIndex={5}
+                                tabIndex={6}
                                 data-test="register-user-button"
                             >
                                 {processing && <Spinner />}
@@ -103,7 +122,7 @@ export default function Register({ passwordRules }: Props) {
 
                         <div className="text-muted-foreground text-center text-sm">
                             Already have an account?{' '}
-                            <TextLink href={login()} tabIndex={6}>
+                            <TextLink href={login()} tabIndex={7}>
                                 Log in
                             </TextLink>
                         </div>

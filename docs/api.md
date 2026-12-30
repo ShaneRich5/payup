@@ -32,7 +32,7 @@ await SecureStore.setItemAsync('payup.token', body.token);
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
 | POST | `/auth/token` | — | Issue a token. Throttled to 5/min per email + IP |
-| POST | `/auth/register` | — | `name`, `email`, `password`, `password_confirmation`, `device_name` → token. Throttled to 5/min per IP. Returns 404 if registration is turned off |
+| POST | `/auth/register` | — | `name`, `email`, `password`, `password_confirmation`, `device_name`, `invite_code?` → token. While sign-up is invite-only, a missing or wrong `invite_code` is a 422 on that field, before anything else is checked. Throttled to 5/min per IP. Returns 404 if registration is turned off |
 | DELETE | `/auth/token` | token | Revoke the current token |
 | GET | `/me` | token | The signed-in user |
 | GET, POST | `/recipients` | token | The address book. `name` is unique per user |

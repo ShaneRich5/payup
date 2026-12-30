@@ -12,13 +12,13 @@ The application code is in good shape for a small beta. Money is integer cents w
 
 | # | Gap | Rank | Who | Status |
 | --- | --- | --- | --- | --- |
-| 1 | No mail provider: password resets and reminders only reach the log | blocker | owner (account, DNS) | open (#139) |
-| 2 | Scheduler never runs: receipt-photo prune, IP scrub, digests | blocker | owner (host config) | open (#139) |
-| 3 | Laravel Cloud environment not created; deploy docs describe Render | blocker | owner (account) | open (#37); runbook drafted below |
+| 1 | No mail provider: password resets and reminders only reach the log | blocker | owner (Resend key) | configured in `render.yaml`; needs `MAIL_PASSWORD` set, then a test email |
+| 2 | Scheduler never runs: receipt-photo prune, IP scrub, digests | blocker | code | runs in the web container (`RUN_SCHEDULER`); check once in production |
+| 3 | Laravel Cloud environment not created; deploy docs describe Render | later | owner (account) | deferred: staying on Render for the beta; runbook below (#37) |
 | 4 | Backups are only Neon's restore window | blocker before real users | owner (plan) | open |
 | 5 | No security headers; token pages cacheable and indexable | should | code | **fixed in #143** |
 | 6 | Sanctum tokens never expire | should | code | **fixed in #144** |
-| 7 | Registration is open to anyone with the URL (spends the OCR key) | should | owner decision + code | open |
+| 7 | Registration is open to anyone with the URL (spends the OCR key) | should | owner (code value) | invite code added; needs `REGISTRATION_INVITE_CODE` set |
 | 8 | Receipt photos keep EXIF (including GPS) and it is sent to the OCR provider | should | code | open |
 | 9 | OCR runs inline; 20-second request timeout and recoverable connection errors | should | code | open (#139 §5) |
 | 10 | Public links never expire; preview links can only be deleted | nice | code | open |
@@ -112,7 +112,7 @@ What a signed-out payer gets at `pay/{token}`:
 
 ## Deployment: Laravel Cloud
 
-The target host is now Laravel Cloud (#37); the docs and `render.yaml` still describe Render, and the Dokku issues (#31–#33) and the GHCR image workflow are obsolete. A runbook for the move, all of it owner-only (accounts, billing, DNS, secrets):
+The beta stays on Render, which already works. Laravel Cloud (#37) is a later option; if it's picked up, the Dokku issues (#31–#33) and the GHCR image workflow are obsolete. A runbook for the move, all of it owner-only (accounts, billing, DNS, secrets):
 
 1. Create the Cloud application from this repo and a `production` environment. Pick a region near the database.
 2. Database: Laravel Cloud Postgres, or keep Neon by setting `DB_URL`. Decide whether to migrate data from the live app or start clean.

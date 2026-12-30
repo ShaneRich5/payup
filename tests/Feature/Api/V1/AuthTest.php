@@ -207,6 +207,25 @@ test('registering validates through the same rules as the web sign-up', function
     ])->assertUnprocessable()->assertJsonValidationErrors(['email', 'password']);
 });
 
+test('registering over the API needs the invite code when one is set', function () {
+    config(['auth.invite_code' => 'let-me-in']);
+    $input = [
+        'name' => 'Sam Example',
+        'email' => 'sam@example.com',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'device_name' => 'Pixel',
+    ];
+
+    $this->postJson(route('api.v1.auth.register'), $input)
+        ->assertUnprocessable()
+        ->assertOnlyJsonValidationErrors('invite_code');
+
+    $this->postJson(route('api.v1.auth.register'), [...$input, 'invite_code' => 'let-me-in'])
+        ->assertCreated()
+        ->assertJsonStructure(['token']);
+});
+
 test('a token stops working 90 days after it was issued', function () {
     $user = User::factory()->create();
     $token = $user->createToken('iPhone')->plainTextToken;

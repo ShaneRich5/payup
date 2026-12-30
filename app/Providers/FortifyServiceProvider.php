@@ -68,6 +68,7 @@ class FortifyServiceProvider extends ServiceProvider
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/register', [
+            'requiresInviteCode' => CreateNewUser::requiresInviteCode(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ]));
 
